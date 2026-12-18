@@ -16,7 +16,7 @@
       <span class="wordmark"><span>Eric</span><span>Nielson<i>.</i></span></span>
     </a>
     <nav class="navigation" aria-label="Main navigation">
-      <a href="{{ url_for('work') }}"{% if request.endpoint == 'work' %} aria-current="page"{% endif %}>Work</a>
+      <a href="{{ url_for('work') }}"{% if request.endpoint == 'work' %} aria-current="page"{% endif %}>Product</a>
       <a href="{{ url_for('leadership') }}"{% if request.endpoint == 'leadership' %} aria-current="page"{% endif %}>Leadership</a>
       <a href="{{ url_for('index', _anchor='projects') }}">Projects</a>
       <a class="optional" href="{{ url_for('static', filename='Eric_Nielson_SrProductManager_Website.docx') }}" aria-label="Résumé, Word document">Résumé</a>
