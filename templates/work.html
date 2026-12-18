@@ -1,0 +1,82 @@
+{% extends 'portfolio_base.html' %}
+{% block title %}Selected work{% endblock %}
+{% block content %}
+<main class="wrap work-index" id="main" tabindex="-1">
+  <div class="work-intro">
+    <a class="text-link" href="{{ url_for('index', _anchor='work') }}"><span aria-hidden="true">←</span> Back to portfolio</a>
+    <h1>Selected work</h1>
+  </div>
+  <ul class="work-cases" role="list">
+    <li class="work-entry work-maplab case-maplab">
+      <a class="work-card" href="{{ url_for('maplab') }}" aria-labelledby="work-maplab-title" aria-describedby="work-maplab-result">
+        <div class="work-card-copy">
+          <p class="hero-kicker">Komodo Health</p>
+          <h2 id="work-maplab-title">MapLab</h2>
+          <p class="work-summary">A self-service platform for turning healthcare data into datasets, dashboards, and reusable analysis.</p>
+          <p class="work-result" id="work-maplab-result"><strong>7 figures</strong><span>Revenue in the first quarter</span></p>
+        </div>
+        <figure class="hero-visual">
+          <img src="{{ url_for('static', filename='maplab1.png') }}" alt="MapLab dashboard with configurable filters and market share charts" loading="eager">
+        </figure>
+        <span class="work-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    <li class="work-entry work-voc case-voc">
+      <a class="work-card" href="{{ url_for('voc') }}" aria-labelledby="work-voc-title" aria-describedby="work-voc-result">
+        <div class="work-card-copy">
+          <p class="hero-kicker">Komodo Health</p>
+          <h2 id="work-voc-title">Voice of the Customer</h2>
+          <p class="work-summary">A company-wide program that connected customer feedback to roadmap decisions, visible status, and follow-up.</p>
+          <p class="work-result" id="work-voc-result"><strong>50+</strong><span>Features improved using customer feedback</span></p>
+        </div>
+        <figure class="hero-visual">
+          <img src="{{ url_for('static', filename='voc2.png') }}" alt="Voice of the Customer chart showing trends by anonymized feedback category" loading="lazy">
+        </figure>
+        <span class="work-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    <li class="work-entry work-aperture case-aperture">
+      <a class="work-card" href="{{ url_for('aperture') }}" aria-labelledby="work-aperture-title" aria-describedby="work-aperture-result">
+        <div class="work-card-copy">
+          <p class="hero-kicker">Komodo Health</p>
+          <h2 id="work-aperture-title">Aperture 2.0</h2>
+          <p class="work-summary">An AI-powered Medical Affairs platform for finding rising experts, explaining how they rank, and delivering priorities to field teams.</p>
+          <p class="work-result" id="work-aperture-result"><strong>$500K+</strong><span>Consulting costs eliminated per brand</span></p>
+        </div>
+        <figure class="hero-visual">
+          <img src="{{ url_for('static', filename='aperture1.png') }}" alt="Aperture Analysis Canvas with natural-language chat and geographic mapping" loading="lazy">
+        </figure>
+        <span class="work-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    <li class="work-entry work-prime case-prime">
+      <a class="work-card" href="{{ url_for('peas') }}" aria-labelledby="work-prime-title" aria-describedby="work-prime-result">
+        <div class="work-card-copy">
+          <p class="hero-kicker">Amazon</p>
+          <h2 id="work-prime-title">Prime Early Access Sale</h2>
+          <p class="work-summary">A new global shopping event needed advertising that could go live on a fixed date while teams were already preparing for Black Friday. We launched key placements across 14 countries and shortened the time needed to get sales teams and advertisers ready.</p>
+          <p class="work-result" id="work-prime-result"><strong>14</strong><span>countries with key advertising placements</span></p>
+        </div>
+        <figure class="hero-visual">
+          <img src="{{ url_for('static', filename='peas1.jpg') }}" alt="Amazon home page with the Prime Early Access Sale banner and featured deals" loading="lazy">
+        </figure>
+        <span class="work-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+    <li class="work-entry work-liveconnect case-liveconnect">
+      <a class="work-card" href="{{ url_for('liveconnect') }}" aria-labelledby="work-liveconnect-title" aria-describedby="work-liveconnect-result">
+        <div class="work-card-copy">
+          <p class="hero-kicker">ESPN</p>
+          <h2 id="work-liveconnect-title">ESPN LiveConnect</h2>
+          <p class="work-summary">LiveConnect tailored sports ads to the events fans were following. I helped make campaigns easier for Sales to explain and for Account Management to set up as the product expanded.</p>
+          <p class="work-result" id="work-liveconnect-result"><strong>30 min</strong><span>setup time for roughly half of campaigns after introducing tiers</span></p>
+        </div>
+        <figure class="hero-visual">
+          <img src="{{ url_for('static', filename='liveconnect1.jpg') }}" alt="ESPN page carrying a Big Win for Oklahoma City ad above a Thunder game story" loading="lazy">
+        </figure>
+        <span class="work-arrow" aria-hidden="true">→</span>
+      </a>
+    </li>
+  </ul>
+</main>
+{% endblock %}
