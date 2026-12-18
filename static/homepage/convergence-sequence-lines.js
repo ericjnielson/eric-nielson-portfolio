@@ -5,10 +5,10 @@
 
   // Each angle is the start of the strand's final quarter, in screen coordinates.
   const strands = [
-    { id: 'education', side: -1, vertical: -1, angle: Math.PI, tint: '152, 190, 255', tip: 0.25, band: 0.65, lift: 0.26 },
-    { id: 'work', side: 1, vertical: -1, angle: Math.PI + quarter, tint: '207, 179, 255', tip: 0.24, band: 0.49, lift: 0.25 },
-    { id: 'leadership', side: 1, vertical: 1, angle: turn, tint: '139, 222, 208', tip: 0.28, band: 0.61, lift: 0.24 },
-    { id: 'teaching', side: -1, vertical: 1, angle: turn + quarter, tint: '247, 201, 151', tip: 0.24, band: 0.49, lift: 0.28 },
+    { id: 'education', side: -1, vertical: -1, angle: Math.PI, tint: '152, 190, 255', tip: 0.25, entryHeight: 0.77 },
+    { id: 'work', side: 1, vertical: -1, angle: Math.PI + quarter, tint: '207, 179, 255', tip: 0.24, entryHeight: 0.6 },
+    { id: 'leadership', side: 1, vertical: 1, angle: turn, tint: '139, 222, 208', tip: 0.28, entryHeight: 0.71 },
+    { id: 'teaching', side: -1, vertical: 1, angle: turn + quarter, tint: '247, 201, 151', tip: 0.24, entryHeight: 0.63 },
   ];
 
   const clamp = (value) => Math.max(0, Math.min(1, value));
@@ -19,20 +19,25 @@
     return amount * amount * (3 - 2 * amount);
   }
 
-  function entryPoint(strand, geometry, cursor) {
+  function rayLimit(geometry, x, y) {
     const { width, height, centerX, centerY } = geometry;
-    const horizontalReach = strand.side === -1 ? centerX : width - centerX;
-    const verticalReach = strand.vertical === -1 ? centerY : height - centerY;
-    const tip = width < 620 ? Math.max(strand.tip, 0.34) : strand.tip;
-    const sideways = mix(1.06, tip, cursor);
-    const bend = ease((cursor - 0.16) / 0.42);
-    const settle = ease((cursor - 0.65) / 0.35);
-    const vertical = strand.band + strand.lift * bend - 0.14 * settle;
+    const horizontalReach = x < 0 ? centerX : width - centerX;
+    const verticalReach = y < 0 ? centerY : height - centerY;
+    return Math.min((horizontalReach - 8) / Math.abs(x), (verticalReach - 8) / Math.abs(y));
+  }
 
-    return {
-      x: centerX + strand.side * horizontalReach * sideways,
-      y: centerY + strand.vertical * verticalReach * vertical,
-    };
+  function entryFrame(strand, geometry) {
+    const { width, height, centerX, centerY } = geometry;
+    const horizontalReach = strand.side < 0 ? centerX : width - centerX;
+    const verticalReach = strand.vertical < 0 ? centerY : height - centerY;
+    const tip = width < 620 ? Math.max(strand.tip, 0.34) : strand.tip;
+    const x = strand.side * horizontalReach * tip;
+    const y = strand.vertical * verticalReach * strand.entryHeight;
+    const initialAngle = Math.atan2(y, x);
+    const angle = initialAngle + Math.ceil((strand.angle - initialAngle) / turn) * turn;
+    const limit = rayLimit(geometry, Math.cos(angle), Math.sin(angle));
+
+    return { angle, ratio: Math.hypot(x, y) / limit };
   }
 
   function orbitFrame(strand, geometry, progress) {
@@ -43,12 +48,18 @@
     const radiusX = mix(radius, Math.max(radius, horizontalLimit * 0.89), remaining);
     const radiusY = mix(radius, Math.max(radius, verticalLimit * 0.88), remaining);
     const trail = radius * remaining * mix(0.34, 0.78, Math.sin(Math.PI * progress));
+    const entry = entryFrame(strand, geometry);
+    const finalMarkerAngle = strand.angle + quarter / 2 + turn;
+    const sweep = (finalMarkerAngle - entry.angle) * progress ** 1.25;
+    const openingArc = Math.min(quarter * 1.17, entry.angle - strand.angle + 0.08 + sweep * 0.75);
 
-    // The tip sweeps clockwise as the widening tail curls into its own quadrant.
+    // Sweep the marker in screen angles so the entry and the final handoff both move forward.
     return {
       blend: ease((progress - 0.02) / 0.23),
-      headAngle: strand.angle + quarter / 2 + (turn + quarter / 2) * progress ** 1.25,
-      arc: mix(quarter * 1.17, quarter, ease((progress - 0.59) / 0.41)),
+      entryRatio: entry.ratio,
+      markerAngle: entry.angle + sweep,
+      markerCursor: mix(1, 0.5, ease((progress - 0.91) / 0.09)),
+      arc: mix(openingArc, quarter, ease((progress - 0.59) / 0.41)),
       radiusX,
       radiusY,
       trailX: Math.min(trail, Math.max(0, horizontalLimit + 16 - radiusX)),
@@ -56,15 +67,19 @@
     };
   }
 
-  function strandPoint(strand, geometry, frame, cursor) {
+  function strandPoint(geometry, frame, cursor) {
     const tail = (1 - cursor) ** 1.15;
-    const angle = frame.headAngle - frame.arc * (1 - cursor);
-    const x = geometry.centerX + (frame.radiusX + tail * frame.trailX) * Math.cos(angle);
-    const y = geometry.centerY + (frame.radiusY + tail * frame.trailY) * Math.sin(angle);
-    if (frame.blend === 1) return { x, y };
+    const angle = frame.markerAngle + frame.arc * (cursor - frame.markerCursor);
+    const x = Math.cos(angle);
+    const y = Math.sin(angle);
+    const radiusX = frame.radiusX + tail * frame.trailX;
+    const radiusY = frame.radiusY + tail * frame.trailY;
+    const orbitDistance = 1 / Math.hypot(x / radiusX, y / radiusY);
+    const limit = rayLimit(geometry, x, y);
+    const entryDistance = limit * mix(1, frame.entryRatio, cursor);
+    const distance = Math.min(limit, mix(entryDistance, orbitDistance, frame.blend));
 
-    const entry = entryPoint(strand, geometry, cursor);
-    return { x: mix(entry.x, x, frame.blend), y: mix(entry.y, y, frame.blend) };
+    return { x: geometry.centerX + distance * x, y: geometry.centerY + distance * y };
   }
 
   function ringPoint(geometry, angle) {
@@ -123,8 +138,8 @@
       if (progress === 1) return drawQuarter(strand, true);
 
       const frame = orbitFrame(strand, geometry, progress);
-      const source = strandPoint(strand, geometry, frame, 0);
-      const terminal = strandPoint(strand, geometry, frame, 1);
+      const source = strandPoint(geometry, frame, 0);
+      const terminal = strandPoint(geometry, frame, 1);
       context.save();
       context.strokeStyle = strandGradient(strand, source, terminal, progress);
       context.lineCap = 'round';
@@ -135,14 +150,14 @@
       context.beginPath();
       context.moveTo(source.x, source.y);
       for (let index = 1; index <= samples; index++) {
-        const point = strandPoint(strand, geometry, frame, index / samples);
+        const point = strandPoint(geometry, frame, index / samples);
         context.lineTo(point.x, point.y);
       }
       context.stroke();
       context.restore();
 
       const settle = ease((progress - 0.91) / 0.09);
-      const marker = strandPoint(strand, geometry, frame, mix(1, 0.5, settle));
+      const marker = strandPoint(geometry, frame, frame.markerCursor);
       return drawMarker(strand, marker, settle);
     }
 

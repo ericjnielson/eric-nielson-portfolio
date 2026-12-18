@@ -29,7 +29,7 @@
 {% block content %}
   <main class="wrap case-page" id="main" tabindex="-1">
     <div class="case-context">
-      <a class="text-link" href="{{ url_for('work') }}"><span aria-hidden="true">←</span> All work</a>
+      <a class="text-link" href="{{ url_for('work') }}"><span aria-hidden="true">←</span> All product cases</a>
       <span class="case-company">{{ case.company }}</span>
     </div>
 
@@ -143,7 +143,7 @@
     <section class="case-more" aria-labelledby="more-title">
       <div class="case-section-heading">
         <h2 id="more-title">More case studies</h2>
-        <a class="text-link" href="{{ url_for('work') }}">All work <span aria-hidden="true">→</span></a>
+        <a class="text-link" href="{{ url_for('work') }}">All product cases <span aria-hidden="true">→</span></a>
       </div>
       <div class="case-related">
         {% for related in case.related %}
