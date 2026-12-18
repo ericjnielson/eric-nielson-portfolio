@@ -1,0 +1,72 @@
+{% set models = [
+  {
+    'id': 'internal',
+    'title': 'Cost savings',
+    'description': 'Estimate annual labor savings from a faster workflow, after paying for the tool or process change.',
+    'formula': 'Annual labor cost is hours worked multiplied by hourly cost. The model multiplies that cost by the share of time saved at the new throughput, then subtracts the tool cost. A 20% throughput increase means the same work takes about 16.7% less time.',
+    'fields': [
+      {'key': 'annual_hours', 'label': 'Annual hours worked', 'hint': 'Total hours spent on the current process each year.', 'step': 'any', 'min': 0, 'value': 25000, 'worst': 20000, 'best': 30000},
+      {'key': 'avg_salary', 'label': 'Labor cost per hour ($)', 'hint': 'Include benefits and overhead when available.', 'step': 0.01, 'min': 0, 'value': 70, 'worst': 65, 'best': 75},
+      {'key': 'velocity_increase', 'label': 'Change in throughput (%)', 'hint': 'Enter 20 for a 20% increase in work completed per hour.', 'step': 'any', 'min': -99, 'value': 20, 'worst': 15, 'best': 25},
+      {'key': 'tool_cost', 'label': 'Tool and rollout cost ($)', 'hint': 'Enter the costs you want to subtract from one year of labor savings.', 'step': 0.01, 'min': 0, 'value': 50000, 'worst': 55000, 'best': 45000}
+    ],
+    'metrics': [
+      {'key': 'annual_savings', 'label': 'Annual savings before tool cost', 'format': 'currency'},
+      {'key': 'hours_saved', 'label': 'Annual hours saved', 'format': 'number'},
+      {'key': 'efficiency_gain_percent', 'label': 'Reduction in time spent', 'format': 'percent'}
+    ]
+  },
+  {
+    'id': 'upsell',
+    'title': 'Customer upsell',
+    'description': 'Estimate the net revenue impact of selling an upgrade to existing customers.',
+    'formula': 'Multiply eligible customers by the share expected to upgrade and the additional revenue from each upgrade, then subtract implementation costs.',
+    'fields': [
+      {'key': 'customers', 'label': 'Eligible customers', 'hint': 'Existing customers who can buy the upgrade.', 'step': 1, 'min': 0, 'value': 25000, 'worst': 20000, 'best': 30000},
+      {'key': 'rate', 'label': 'Upgrade rate (%)', 'hint': 'Share of eligible customers expected to upgrade.', 'step': 'any', 'min': 0, 'max': 100, 'value': 25, 'worst': 20, 'best': 30},
+      {'key': 'price', 'label': 'Added revenue per upgrade ($)', 'hint': 'Use the incremental revenue over the period you want to model.', 'step': 0.01, 'min': 0, 'value': 500, 'worst': 400, 'best': 600},
+      {'key': 'cost', 'label': 'Implementation cost ($)', 'hint': 'Include launch and operating costs for that same period.', 'step': 0.01, 'min': 0, 'value': 50000, 'worst': 60000, 'best': 40000}
+    ],
+    'metrics': [
+      {'key': 'potential_upgrades', 'label': 'Estimated upgrades', 'format': 'number'},
+      {'key': 'gross_revenue', 'label': 'Added revenue before costs', 'format': 'currency'},
+      {'key': 'implementation_cost', 'label': 'Implementation cost', 'format': 'currency'}
+    ]
+  },
+  {
+    'id': 'market',
+    'title': 'Market entry',
+    'description': 'Estimate the net revenue impact of winning customers in a new market.',
+    'formula': 'Remove the share held by competitors from the total market. Multiply the remaining customer count by the expected capture rate and revenue per customer, then subtract entry costs.',
+    'fields': [
+      {'key': 'customers', 'label': 'Potential customers', 'hint': 'Customer count across the full target market.', 'step': 1, 'min': 0, 'value': 100000, 'worst': 80000, 'best': 120000},
+      {'key': 'competition', 'label': 'Share held by competitors (%)', 'hint': 'This share is excluded before applying your capture rate.', 'step': 'any', 'min': 0, 'max': 100, 'value': 30, 'worst': 35, 'best': 25},
+      {'key': 'rate', 'label': 'Capture rate (%)', 'hint': 'Share of the remaining market you expect to win.', 'step': 'any', 'min': 0, 'max': 100, 'value': 5, 'worst': 3, 'best': 7},
+      {'key': 'value', 'label': 'Revenue per new customer ($)', 'hint': 'Use the contract value for the period you want to model.', 'step': 0.01, 'min': 0, 'value': 5000, 'worst': 4000, 'best': 6000},
+      {'key': 'costs', 'label': 'Market entry cost ($)', 'hint': 'Use rollout and operating costs for that same period.', 'step': 0.01, 'min': 0, 'value': 500000, 'worst': 600000, 'best': 400000}
+    ],
+    'metrics': [
+      {'key': 'available_market', 'label': 'Customers outside competitor share', 'format': 'number'},
+      {'key': 'potential_customers', 'label': 'Estimated customers won', 'format': 'number'},
+      {'key': 'gross_revenue', 'label': 'Revenue before entry costs', 'format': 'currency'}
+    ]
+  },
+  {
+    'id': 'satisfaction',
+    'title': 'Customer satisfaction',
+    'description': 'Test whether an initiative still looks worthwhile when its effect on Net Promoter Score (NPS) and revenue varies.',
+    'formula': 'Multiply the change in NPS by revenue per point to estimate direct impact. The model also assumes a 20% relative churn reduction per 10-point NPS gain. It multiplies baseline churn, modeled churn reduction, and direct impact to estimate the retention adjustment, then subtracts the initiative cost from the combined impact.',
+    'fields': [
+      {'key': 'current_nps', 'label': 'Current NPS', 'hint': 'Your starting Net Promoter Score, from −100 to 100.', 'step': 'any', 'min': -100, 'max': 100, 'value': 50, 'worst': 55, 'best': 45},
+      {'key': 'target_nps', 'label': 'Target NPS', 'hint': 'The score you expect after the initiative.', 'step': 'any', 'min': -100, 'max': 100, 'value': 60, 'worst': 60, 'best': 65},
+      {'key': 'current_churn', 'label': 'Baseline churn (%)', 'hint': 'Share of customers who leave in the modeled period.', 'step': 'any', 'min': 0, 'max': 100, 'value': 10, 'worst': 12, 'best': 8},
+      {'key': 'revenue_impact', 'label': 'Revenue per NPS point ($)', 'hint': 'Your estimate of the additional revenue tied to a one-point gain.', 'step': 0.01, 'min': 0, 'value': 20000, 'worst': 15000, 'best': 25000},
+      {'key': 'initiative_cost', 'label': 'Initiative cost ($)', 'hint': 'Total cost of the proposed initiative for the modeled period.', 'step': 0.01, 'min': 0, 'value': 100000, 'worst': 120000, 'best': 80000}
+    ],
+    'metrics': [
+      {'key': 'nps_improvement', 'label': 'Change in NPS points', 'format': 'number'},
+      {'key': 'direct_revenue_impact', 'label': 'Direct revenue impact', 'format': 'currency'},
+      {'key': 'retention_revenue', 'label': 'Modeled retention adjustment', 'format': 'currency'}
+    ]
+  }
+] %}
