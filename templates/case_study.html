@@ -1,0 +1,167 @@
+{% extends "portfolio_base.html" %}
+
+{% block title %}{{ case.title }}{% endblock %}
+{% block body_class %}case-study case-study-{{ case.slug }}{% endblock %}
+{% block scripts %}
+  <meta name="description" content="{{ case.summary }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='case-study.css') }}">
+  <script defer src="{{ url_for('static', filename='case-experience.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='case-fan.js') }}"></script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-C7M0GTCBJX"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', 'G-C7M0GTCBJX');
+  </script>
+{% endblock %}
+
+{% macro evidence_image(filename, alt, caption, featured=false) %}
+  <figure class="case-figure{% if featured %} case-figure-featured{% endif %}">
+    <a class="case-image-link" href="{{ url_for('static', filename=filename) }}" data-case-zoom data-caption="{{ caption }}">
+      <img src="{{ url_for('static', filename=filename) }}" alt="{{ alt }}"{% if featured %} fetchpriority="high"{% else %} loading="lazy"{% endif %} decoding="async">
+      <span class="case-image-action">Enlarge <span aria-hidden="true">↗</span></span>
+    </a>
+    {% if caption %}<figcaption>{{ caption }}</figcaption>{% endif %}
+  </figure>
+{% endmacro %}
+
+{% block content %}
+  <main class="wrap case-page" id="main" tabindex="-1">
+    <div class="case-context">
+      <a class="text-link" href="{{ url_for('work') }}"><span aria-hidden="true">←</span> All work</a>
+      <span class="case-company">{{ case.company }}</span>
+    </div>
+
+    <section class="case-hero" aria-labelledby="case-title">
+      <div class="case-intro">
+        <h1 id="case-title">{{ case.title }}</h1>
+        <div class="case-result">
+          <p class="case-label">Lead result</p>
+          <p class="case-result-value">{{ case.result }}</p>
+          <p class="case-result-label">{{ case.result_label }}</p>
+          <a class="case-jump" href="#results">See results <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="case-intro-copy">
+          <p class="case-summary">{{ case.summary }}</p>
+          <p class="case-role"><strong>My role</strong> {{ case.role }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="case-results" id="results" aria-labelledby="results-title" data-case-fan>
+      <div class="case-fan-stage" data-case-fan-stage>
+        <div class="case-section-heading">
+          <h2 id="results-title">Results</h2>
+          <a class="text-link" href="#walkthrough">Explore the walkthrough <span aria-hidden="true">↓</span></a>
+        </div>
+        <div class="case-fan-grid">
+          <div class="case-fan-images">
+            <div class="case-fan-stack" aria-hidden="true">
+              {% set fan = namespace(images=[]) %}
+              {% for image in case.fan_images|default(case.scenes|selectattr('image')|map(attribute='image')|list) %}
+                {% if image != case.image and image not in fan.images and fan.images|length < 2 %}
+                  {% set fan.images = fan.images + [image] %}
+                {% endif %}
+              {% endfor %}
+              {% for image in fan.images %}
+                <img class="case-fan-rear" src="{{ url_for('static', filename=image) }}" alt="" loading="lazy" decoding="async">
+              {% endfor %}
+            </div>
+            {{ evidence_image(case.image, case.image_alt, case.image_caption, featured=true) }}
+          </div>
+          <div class="case-fan-proof">
+            <dl class="case-metrics">
+              <div><dt>{{ case.result_label }}</dt><dd>{{ case.result }}</dd></div>
+              {% for metric in case.metrics %}
+                <div><dt>{{ metric.label }}</dt><dd>{{ metric.value }}</dd></div>
+              {% endfor %}
+            </dl>
+            {% if case.source_url %}
+              <a class="text-link case-source" href="{{ case.source_url }}">{{ case.source_label }} <span aria-hidden="true">↗</span></a>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="case-story" id="walkthrough" data-case-walkthrough aria-labelledby="walkthrough-title">
+      <h2 id="walkthrough-title">How I led the work</h2>
+      <div class="case-story-tabs" data-case-tabs aria-label="Case study chapters">
+        {% for scene in case.scenes %}
+          <a class="case-story-tab" data-case-tab href="#scene-{{ loop.index }}">
+            {% if scene.image %}
+              <img src="{{ url_for('static', filename=scene.image) }}" alt="" loading="lazy" decoding="async">
+            {% elif scene.preview %}
+              <span class="case-tab-preview" aria-hidden="true">{{ scene.preview }}</span>
+            {% endif %}
+            <span class="case-tab-label">{{ scene.tab }}</span>
+          </a>
+        {% endfor %}
+      </div>
+      <div class="case-story-scenes">
+        {% for scene in case.scenes %}
+          <article class="case-scene{% if not scene.image and not scene.evidence %} case-scene-text{% endif %}" id="scene-{{ loop.index }}" data-case-scene>
+            <div class="case-scene-copy">
+              <h3>{{ scene.title }}</h3>
+              <p>{{ scene.body }}</p>
+              {% if scene.image and scene.evidence %}<p class="case-scene-evidence">{{ scene.evidence }}</p>{% endif %}
+            </div>
+            {% if scene.image %}
+              {{ evidence_image(scene.image, scene.alt, scene.caption|default('')) }}
+            {% elif scene.evidence %}
+              <p class="case-scene-callout">{{ scene.evidence }}</p>
+            {% endif %}
+          </article>
+        {% endfor %}
+      </div>
+      {% if case.scenes|length > 1 %}
+        <div class="case-controls" data-case-controls hidden>
+          <button type="button" data-case-previous hidden><span aria-hidden="true">←</span> Previous</button>
+          <button type="button" data-case-next hidden>Next <span aria-hidden="true">→</span></button>
+        </div>
+      {% endif %}
+    </section>
+
+    {% if case.notes %}
+      <section class="case-notes" aria-labelledby="notes-title">
+        <h2 id="notes-title">Project details</h2>
+        {% for note in case.notes %}
+          <details{% if note.id %} id="{{ note.id }}"{% endif %}>
+            <summary>{{ note.title }}</summary>
+            <p>{{ note.body }}</p>
+          </details>
+        {% endfor %}
+      </section>
+    {% endif %}
+
+    <section class="case-takeaway" aria-labelledby="takeaway-title">
+      <h2 id="takeaway-title">What I learned</h2>
+      <p>{{ case.takeaway }}</p>
+    </section>
+
+    <section class="case-more" aria-labelledby="more-title">
+      <div class="case-section-heading">
+        <h2 id="more-title">More case studies</h2>
+        <a class="text-link" href="{{ url_for('work') }}">All work <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="case-related">
+        {% for related in case.related %}
+          <a href="{{ url_for(related.endpoint) }}"><span class="case-related-company">{{ related.company }}</span><strong>{{ related.title }}</strong><span class="case-related-arrow" aria-hidden="true">→</span></a>
+        {% endfor %}
+      </div>
+    </section>
+  </main>
+
+  <dialog class="case-dialog" data-case-dialog aria-label="Case study image">
+    <div class="case-dialog-surface">
+      <div class="case-dialog-actions">
+        <button class="pill secondary" type="button" data-case-dialog-close autofocus>Close <span aria-hidden="true">×</span></button>
+      </div>
+      <figure>
+        <img data-case-dialog-image alt="">
+        <figcaption data-case-dialog-caption></figcaption>
+      </figure>
+    </div>
+  </dialog>
+{% endblock %}

@@ -1,111 +1,52 @@
-<!DOCTYPE html>
-<html lang="en">
-    <head>
-        <meta charset="UTF-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Portfolio</title>
-        <link rel="stylesheet" href="/static/styles.css">
-        <script src="/static/theme.js"></script>
-</head>
-<!-- Google tag (gtag.js) -->
-<script async src="https://www.googletagmanager.com/gtag/js?id=G-C7M0GTCBJX"></script>
-<script>
-  window.dataLayer = window.dataLayer || [];
-  function gtag(){dataLayer.push(arguments);}
-  gtag('js', new Date());
-
-  gtag('config', 'G-C7M0GTCBJX');
-</script>
-<body>
-    <nav class="navbar">
-        <div class="nav-container">
-            <a href="/" class="nav-logo">Eric Nielson</a>
-            <div class="nav-links">
-                <a href="/#highlights">Highlights</a>
-                <a href="/#work">Work</a>
-                <a href="/#projects">Projects</a>
-                <a href="/#timeline">Timeline</a>
-                <a href="/#connect">Connect</a>
-            </div>
-            <button id="themeToggle" class="theme-toggle" type="button" aria-label="Toggle dark mode" aria-pressed="false"><span class="theme-toggle__icon" aria-hidden="true">🌙</span></button>
-        </div>
-    </nav>
-
-    <div class="cc-hero">
-        <div class="cc-hero-inner">
-            <div class="cc-kicker">Work Example · Komodo Health</div>
-            <h1>Voice of the Customer<br>Program</h1>
-            <p class="lede">Establishing a data-driven Voice of the Customer program to drive product enhancements and improve customer satisfaction — ensuring customer feedback directly influences product decisions.</p>
-            <div class="cc-chips">
-                <div class="cc-chip"><div class="num">300+</div><div class="cap">Customer responses collected and analyzed in 2024</div></div>
-                <div class="cc-chip"><div class="num">50+</div><div class="cap">Features improved based on insights</div></div>
-                <div class="cc-chip"><div class="num">3</div><div class="cap">Major product developments based on customer feedback</div></div>
-                <div class="cc-chip"><div class="num">19</div><div class="cap">Analytic templates improved through VOC feedback</div></div>
-            </div>
-        </div>
-    </div>
-
-    <div class="cc-body">
-        <div class="cc-grid">
-            <div class="cc-card full">
-                <h2><span class="dot"></span>The Problem</h2>
-                <p>Understanding customer sentiment is essential to creating products that meet evolving needs. However, capturing and acting on feedback at scale can be challenging without a structured Voice of the Customer (VOC) program. I sought out to create one after seeing the value it brought at Amazon.</p>
-            </div>
-
-            <div class="cc-card">
-                <h2><span class="dot"></span>Goals</h2>
-                <ul class="plain">
-                    <li>📢 <strong>Feedback Collection</strong> — Developed a structured feedback loop across the entire company with 300+ customer responses in 2024</li>
-                    <li>📊 <strong>Insights & Trend Analysis</strong> — Identified key data and product pain points/opportunities, leading to 50+ product improvements</li>
-                    <li>🚀 <strong>Driving Feature Enhancements</strong> — Prioritized roadmap decisions based on real customer feedback, increasing product adoption</li>
-                </ul>
-            </div>
-
-            <div class="cc-card">
-                <h2><span class="dot"></span>Development Timeline</h2>
-                <ol class="cc-steps">
-                    <li>Problem Identification and Program Pitch — Identified gaps in customer insight collection and pitched a structured VOC program to leadership, securing buy-in</li>
-                    <li>Creating a VOC System of Record — Designed a centralized repository to collect, track, and categorize customer feedback from multiple touchpoints</li>
-                    <li>Small Wins — Delivered quick, high-impact improvements using early feedback insights to build credibility and momentum</li>
-                    <li>Evangelism — Embedded VOC insights into decision-making processes across teams, ensuring customer feedback drives product development and prioritization</li>
-                </ol>
-            </div>
-
-            <div class="cc-card full">
-                <h2><span class="dot"></span>Challenges & Solutions</h2>
-                <div class="cc-table-wrap">
-                    <table class="styled-table">
-                        <thead><tr><th>Challenge</th><th>Solution</th></tr></thead>
-                        <tbody>
-                            <tr><td>A consolidated system of record was missing for feedback</td><td>Feedback intake, ingestion, and analysis phases for VOC insights were created</td></tr>
-                            <tr><td>A process to analyze feedback was nonexistent</td><td>Product feedback was reviewed each week in a PM meeting while Services and Data feedback were forwarded to POCs for analysis</td></tr>
-                            <tr><td>A consolidated feedback loop was needed</td><td>Allowing all employees access to the feedback, status, and next steps, along with self-service filtering and search, added transparency and closed the loop</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <div class="cc-card full">
-                <h2><span class="dot"></span>Program Impact</h2>
-                <p>The VOC program has played a critical role in refining Komodo's product offerings by ensuring customer feedback directly influences product decisions.</p>
-                <p class="note">Specific data masked to ensure compliance</p>
-                <div class="cc-shots">
-                    <img src="/static/voc3.png" alt="voc Screenshot 1" loading="lazy" decoding="async">
-                    <img src="/static/voc2.png" alt="voc Screenshot 2" loading="lazy" decoding="async">
-                    <img src="/static/voc1.png" alt="voc Screenshot 3" loading="lazy" decoding="async">
-                </div>
-            </div>
-
-            <div class="cc-card full">
-                <h2><span class="dot"></span>Failures & Lessons Learned</h2>
-                <ul class="plain">
-                    <li>⚖️ <strong>Different Motivations</strong> — Each department has different motivations for providing or analyzing feedback. My initial failure was being too narrowly focused on Product. As quarterly reports drew requests for different views of the data, my manual collection and analysis couldn't keep up. I needed champions and SMEs from each department to shape their own view of the data.</li>
-                    <li>🔗 <strong>Unchecked Assumptions</strong> — I assumed everyone, especially Product Managers, would want this feedback. Utilization varied widely, with some never looking at it. I wanted validation and to 'surprise and delight' when the better route was ensuring others had a hand in the value creation.</li>
-                    <li>⏳ <strong>Consolidate Tooling</strong> — Feedback lived in a separate system (Dovetail) from commonly used tools, so I kept getting 'where is this feedback' questions despite universal access. With Product Operations' help, I learned complexity must be reduced by consolidating systems so users can get data as easily as possible.</li>
-                    <li>🔄 <strong>Completing the Feedback Loop</strong> — 'And now what?' was a common question after deploying the program. Individuals wanted not only to be heard, but to ensure their voice had value — something my doctoral research spoke to directly. Consolidating tooling helped, but it's a constant battle to keep feedback coming in and everyone feeling part of the process.</li>
-                </ul>
-            </div>
-        </div>
-    </div>
-</body>
-</html>
+{% extends 'case_study.html' %}
+{% set case = {
+  'slug': 'voc',
+  'company': 'Komodo Health',
+  'title': 'Voice of the Customer',
+  'summary': 'I built a company-wide program that made customer feedback usable in roadmap decisions and let teams see what happened after a request was submitted.',
+  'role': 'Voice of the Customer program lead',
+  'result': '50+',
+  'result_label': 'Features improved using customer feedback',
+  'image': 'voc2.png',
+  'image_alt': 'Bar chart comparing anonymized feedback categories across four reporting periods',
+  'image_caption': 'Quarterly trends helped reviewers spot recurring feedback. Categories are anonymized.',
+  'metrics': [
+    {'value': '300+', 'label': 'Customer responses collected and analyzed in 2024'},
+    {'value': '3', 'label': 'Major product developments shaped by feedback'},
+    {'value': '19', 'label': 'Analytics templates improved using feedback'}
+  ],
+  'scenes': [
+    {
+      'tab': 'Capture',
+      'title': 'Give scattered requests one home',
+      'body': 'I pitched the program to leadership and built a system of record for feedback from multiple touchpoints. Categorizing each response gave teams a way to spot the same issue across customer conversations.',
+      'image': 'voc3.png',
+      'alt': 'Redacted Voice of the Customer report showing findings and a response chart',
+      'caption': 'An excerpt from the customer feedback report. Specific data is masked.',
+      'evidence': 'We collected and analyzed more than 300 customer responses in 2024.'
+    },
+    {
+      'tab': 'Triage',
+      'title': 'Get recurring feedback to the right owners',
+      'body': 'Product managers reviewed feedback weekly. We routed Services and Data feedback to the people who could interpret it for their teams. Reporting over time showed which themes kept coming back.',
+      'image': 'voc2.png',
+      'alt': 'Grouped bar chart of anonymized feedback categories over time',
+      'caption': 'The trend view shows how interest in different categories changed by quarter.',
+      'evidence': 'Services and Data analyzed feedback routed to their own teams.'
+    },
+    {
+      'tab': 'Close the loop',
+      'title': 'Show how feedback moved into the roadmap',
+      'body': 'We used early improvements to show what the program could deliver. A searchable view made requests, status, and next steps visible to employees. Customer feedback ultimately shaped more than 50 feature improvements and three major product developments.',
+      'image': 'voc1.png',
+      'alt': 'Issue dashboard with counts by status, including completed, in progress, and backlog',
+      'caption': 'A status dashboard shows where feedback-driven work stands.',
+      'evidence': 'Feedback informed improvements to 19 analytics templates.'
+    }
+  ],
+  'takeaway': 'I initially built around Product and underestimated what other teams needed. Department champions helped shape views their teams could use, and Product Operations helped bring feedback into the tools people already worked in.',
+  'related': [
+    {'endpoint': 'maplab', 'title': 'MapLab', 'company': 'Komodo Health'},
+    {'endpoint': 'aperture', 'title': 'Aperture 2.0', 'company': 'Komodo Health'}
+  ]
+} %}
