@@ -121,6 +121,14 @@ class PortfolioApp:
         def index():
             return self.index()
 
+        @self.app.route('/work')
+        def work():
+            return render_template('work.html')
+
+        @self.app.route('/leadership')
+        def leadership():
+            return render_template('leadership.html')
+
         @self.app.route('/Liveconnect')
         def liveconnect():
             return self.liveconnect()

@@ -1,0 +1,88 @@
+{% extends 'portfolio_base.html' %}
+{% block title %}How I lead{% endblock %}
+{% block body_class %}case-leadership{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='portfolio-case-tabs.js') }}" defer></script>
+{% endblock %}
+{% block content %}
+<main class="wrap" id="main" tabindex="-1">
+  <section class="hero" aria-labelledby="hero-title">
+    <a class="text-link back" href="{{ url_for('work') }}"><span aria-hidden="true">←</span> Selected work</a>
+    <div>
+      <p class="hero-kicker">Product, operations, and education</p>
+      <h1 id="hero-title">How I lead</h1>
+      <p class="hero-summary">I set direction for product and design teams, lead Air Force operations, and teach project and operations management. Across those roles, I focus on making priorities clear and helping people develop the judgment to act on them.</p>
+      <div class="hero-actions">
+        <a class="pill primary" href="#interaction">Explore the story <span class="arrow" aria-hidden="true">↓</span></a>
+        <a class="pill secondary" href="{{ url_for('index', _anchor='work') }}">Work and accomplishments <span class="arrow" aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+    <figure class="hero-visual"><img src="{{ url_for('static', filename='portfolio-assets/headshot.webp') }}" alt="Portrait of Eric Nielson"></figure>
+  </section>
+  <section class="evidence" aria-labelledby="evidence-title">
+    <div>
+      <h2 id="evidence-title">What I owned</h2>
+      <p>Senior Manager, Product Management at Komodo Health, Air Force operations leader, and adjunct professor at the University of Arizona.</p>
+    </div>
+    <dl class="evidence-list">
+      <div><dt>4</dt><dd>product and design teammates mentored at Komodo Health</dd></div>
+      <div><dt>60+</dt><dd>Air Force personnel in my operations scope</dd></div>
+      <div><dt>100+</dt><dd>MBA students taught in project and operations management</dd></div>
+    </dl>
+  </section>
+  <section class="experience" id="interaction" tabindex="-1" aria-labelledby="experience-title">
+    <h2 class="section-title" id="experience-title">Practice across four settings</h2>
+    <p class="section-intro">Explore what leadership looks like in my product team, Air Force operations, classroom, and doctoral research.</p>
+    <div class="case-steps" data-case-steps>
+      <div class="case-tabs" data-case-tabs aria-label="Practice across four settings">
+        <button type="button" id="step-tab-0" data-step-tab aria-controls="step-0">Product</button>
+        <button type="button" id="step-tab-1" data-step-tab aria-controls="step-1">Operations</button>
+        <button type="button" id="step-tab-2" data-step-tab aria-controls="step-2">Teaching</button>
+        <button type="button" id="step-tab-3" data-step-tab aria-controls="step-3">Research</button>
+      </div>
+      <section class="step" id="step-0" data-step-panel>
+        <div>
+          <h3>Connect discovery, design, and delivery</h3>
+          <p>At Komodo Health, I mentor one senior product manager and three designers. I set portfolio direction and the cadence that keeps discovery, design, and release decisions connected. The portfolio grew at least 100% year over year while retaining at least 80% of customers.</p>
+        </div>
+        <div class="step-signal">Coach product judgment while keeping the portfolio focused</div>
+      </section>
+      <section class="step" id="step-1" data-step-panel>
+        <div>
+          <h3>Make readiness a leadership responsibility</h3>
+          <p>In Air Force operations, I lead 60+ personnel and oversee training systems for medical readiness. The role connects day-to-day preparation and training with the ability to respond when priorities change.</p>
+        </div>
+        <div class="step-signal">Prepare people and systems before they are needed</div>
+      </section>
+      <section class="step" id="step-2" data-step-panel>
+        <div>
+          <h3>Help managers practice execution decisions</h3>
+          <p>At the University of Arizona, I teach MBA courses in project and operations management. I’ve taught 100+ students. The classroom gives me another way to help people connect project decisions with the work of running a team.</p>
+        </div>
+        <div class="step-signal">Teach the reasoning behind a plan</div>
+      </section>
+      <section class="step" id="step-3" data-step-panel>
+        <div>
+          <h3>Study psychological safety in officer training</h3>
+          <p>For my Doctor of Education at the University of Southern California, I examined the relationship between psychological safety and performance among U.S. Army officer candidates during Officer Candidate School.</p>
+        </div>
+        <div class="step-signal">A research question about psychological safety and performance</div>
+      </section>
+    </div>
+  </section>
+  <section class="takeaway" aria-labelledby="takeaway-title">
+    <h2 id="takeaway-title">Help people make better decisions</h2>
+    <div>
+      <p>Product work, operations, and teaching give me different settings to practice the same habits. I clarify the decision, help people develop the skills to make it, and make space for concerns to surface early.</p>
+      <a class="text-link" href="https://www.proquest.com/docview/3097394885">Developing Rates of Psychological Safety in Army Officer Candidates (2024 dissertation) <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+  <nav class="related" aria-label="Related work">
+    <h2>Keep exploring</h2>
+    <div class="related-links">
+      <a class="pill secondary" href="{{ url_for('maplab') }}">MapLab <span class="arrow" aria-hidden="true">→</span></a>
+      <a class="pill secondary" href="{{ url_for('aperture') }}">Aperture 2.0 <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+  </nav>
+</main>
+{% endblock %}

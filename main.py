@@ -240,6 +240,14 @@ def get_cached(key):
 def index():
     return render_template('index.html')
 
+@app.route('/work')
+def work():
+    return render_template('work.html')
+
+@app.route('/leadership')
+def leadership():
+    return render_template('leadership.html')
+
 @app.route('/Liveconnect')
 def liveconnect():
     return render_template('Liveconnect.html')
