@@ -31,6 +31,7 @@ _modules_lock = threading.Lock()
 
 # Create the Flask app instance
 from flask import Flask, request, render_template, jsonify, url_for, send_from_directory, abort
+from feedback_roadmap_routes import register_feedback_roadmap_routes
 app = Flask(__name__, 
             static_folder='static', 
             static_url_path='/static',
@@ -72,7 +73,7 @@ def add_header(response):
 # Set up CORS - Light version
 from flask_cors import CORS
 CORS(app, resources={
-    r"/*": {
+    r"^/(?!feedback-to-roadmap(?:/|$)).*$": {
         "origins": "*",
         "allow_headers": "*",
         "expose_headers": "*",
@@ -291,6 +292,8 @@ def teaching_feedback():
 @app.route('/forecasting')
 def forecasting():
     return render_template('forecasting.html')
+
+register_feedback_roadmap_routes(app)
 
 @app.route('/api/port')
 def get_port():
