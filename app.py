@@ -23,6 +23,7 @@ from training_manager import TrainingManager
 from teaching_assistant import ProjectManagementTA
 from forecasting import RevenueForecast
 from models.predictor import predict_score, get_games_df, get_model_metrics
+from feedback_roadmap_routes import register_feedback_roadmap_routes
 
 def is_port_in_use(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -74,12 +75,13 @@ class PortfolioApp:
 
         # Register routes
         self.register_routes()
+        register_feedback_roadmap_routes(self.app)
         self.register_socketio_handlers()
 
     def setup_cors(self):
         """Configure CORS for the application"""
         CORS(self.app, resources={
-            r"/*": {
+            r"^/(?!feedback-to-roadmap(?:/|$)).*$": {
                 "origins": "*",
                 "allow_headers": "*",
                 "expose_headers": "*",

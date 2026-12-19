@@ -1,0 +1,175 @@
+{% extends "portfolio_base.html" %}
+
+{% block title %}Customer Feedback to Roadmap{% endblock %}
+{% block body_class %}feedback-page{% endblock %}
+{% block scripts %}
+  <meta name="description" content="See how decision models turn customer feedback into evidence product teams can review and use to prioritize roadmap problems.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='feedback-roadmap.css') }}">
+  <script type="module" src="{{ url_for('static', filename='feedback-roadmap.mjs') }}"></script>
+{% endblock %}
+
+{% block content %}
+  <main class="wrap feedback-main" id="main" tabindex="-1">
+    <div class="feedback-context">
+      <a class="text-link" href="{{ url_for('index', _anchor='projects') }}"><span aria-hidden="true">←</span> All projects</a>
+      <span class="feedback-kicker">Applied AI · Decision models</span>
+    </div>
+
+    <header class="feedback-intro">
+      <h1>Customer Feedback<br>to Roadmap</h1>
+      <div class="feedback-intro-copy">
+        <p>An interactive product discovery tool that helps teams prioritize customer problems from support tickets, interviews, and sales notes.</p>
+        <a class="text-link" href="#workbench">Try the workbench <span aria-hidden="true">↓</span></a>
+      </div>
+    </header>
+
+    <div class="feedback-overview">
+      <section aria-labelledby="feedback-overview-model">
+        <h2 id="feedback-overview-model">What a decision model does</h2>
+        <p>A decision model can score a fixed set of answers to a question. Here, it identifies the customer’s underlying problem. It also checks whether work is blocked and whether a paid commitment depends on a fix.</p>
+      </section>
+      <section aria-labelledby="feedback-overview-rules">
+        <h2 id="feedback-overview-rules">How the tool uses it</h2>
+        <p>You set the confidence threshold for automatic acceptance. Reviewers can correct flagged notes and still see the original model scores. The app ranks themes using accepted notes, counting blockers first, then paid commitments, then note volume.</p>
+      </section>
+      <section aria-labelledby="feedback-overview-value">
+        <h2 id="feedback-overview-value">Why it matters</h2>
+        <p>Two customers ask for scheduled CSV exports. One can finish a weekly report manually. The other can’t run an overnight data load. Tracing each request to the work it affects helps the team decide what to investigate first.</p>
+      </section>
+    </div>
+
+    <section class="feedback-workbench" id="workbench" aria-labelledby="feedback-workbench-title" tabindex="-1">
+      <div class="feedback-section-heading">
+        <h2 id="feedback-workbench-title">Triage the feedback</h2>
+        {% if allow_preview_key %}
+          <div class="feedback-actions">
+            <button type="button" class="feedback-link" id="feedback-sample">Load sample</button>
+            <button type="button" class="feedback-link" id="feedback-blank">Start blank</button>
+          </div>
+        {% endif %}
+      </div>
+      <noscript><p>Enable JavaScript to use the workbench.</p></noscript>
+
+      <div class="feedback-columns">
+        {% set inbox_tag = 'form' if allow_preview_key else 'section' %}
+        <{{ inbox_tag }} class="feedback-panel feedback-inbox" id="feedback-form" data-live-preview="{{ 'true' if allow_preview_key else 'false' }}" aria-labelledby="feedback-inbox-heading"{% if allow_preview_key %} data-evaluation-url="{{ evaluation_url }}" method="post" action="{{ evaluation_url }}"{% endif %}>
+          <div class="feedback-panel-heading">
+            <div class="feedback-inbox-title"><h3 id="feedback-inbox-heading">{{ 'Inbox' if allow_preview_key else 'Sample inbox' }}</h3><span class="feedback-note" id="feedback-count"></span></div>
+            <button type="{{ 'submit' if allow_preview_key else 'button' }}" class="pill feedback-run" id="feedback-run" aria-describedby="feedback-send-note" disabled>{{ 'Classify feedback' if allow_preview_key else 'Show sample results' }} <span aria-hidden="true">→</span></button>
+          </div>
+          {% if allow_preview_key %}
+            <p class="feedback-note" id="feedback-send-note">Evaluating sends the notes to Google. Use fictional, public, or anonymized feedback.</p>
+          {% else %}
+            <p class="feedback-note" id="feedback-send-note">The scores were recorded from a real decision model run on fictional customer notes.</p>
+          {% endif %}
+          <p class="feedback-status" id="feedback-status" role="status" aria-live="polite" aria-atomic="true"></p>
+          <ul class="feedback-note-list" id="feedback-list" aria-label="Feedback notes"></ul>
+
+          {% if allow_preview_key %}
+            <button type="button" class="feedback-add" id="feedback-new"><span aria-hidden="true">+</span> Add feedback</button>
+            <section class="feedback-editor" aria-label="Edit the selected note">
+              <div class="feedback-editor-top">
+                <label class="feedback-field">
+                  <span>Source</span>
+                  <select id="feedback-note-source">
+                    {% for key, label in sources.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                  </select>
+                </label>
+                <button type="button" class="feedback-link feedback-remove" id="feedback-remove">Remove note</button>
+              </div>
+              <label class="feedback-field">
+                <span>Feedback</span>
+                <textarea id="feedback-note-text" rows="3" maxlength="700" required placeholder="Paste a fictional, public, or anonymized customer note."></textarea>
+              </label>
+            </section>
+
+            <details class="feedback-details" id="feedback-key-details">
+              <summary>Google AI Studio connection</summary>
+              <label class="feedback-field">
+                <span>Google AI Studio API key</span>
+                <input type="password" id="feedback-key" maxlength="256" autocomplete="off" spellcheck="false">
+              </label>
+              {% if keychain_url %}<p class="feedback-note">The preview uses the saved Keychain key when this field is empty. <a href="{{ keychain_url }}">Manage the saved key</a></p>{% endif %}
+            </details>
+          {% else %}
+            <section class="feedback-editor feedback-selected-note" aria-labelledby="feedback-selected-heading">
+              <div class="feedback-editor-top">
+                <h4 id="feedback-selected-heading">Selected note</h4>
+                <p class="feedback-note" id="feedback-note-source"></p>
+              </div>
+              <p class="feedback-selected-text" id="feedback-note-text"></p>
+            </section>
+          {% endif %}
+        </{{ inbox_tag }}>
+
+        <div class="feedback-output">
+          <section class="feedback-preview" id="feedback-no-results" aria-labelledby="feedback-questions-title">
+            <p class="feedback-kicker">Three decisions per note</p>
+            <h3 id="feedback-questions-title">What does the evidence say?</h3>
+            <dl class="feedback-question-list">
+              <div><dt>Choose a theme</dt><dd>What problem is the customer trying to solve?</dd></div>
+              <div><dt>Check for a blocker</dt><dd>Is a required workflow blocked without a usable workaround?</dd></div>
+              <div><dt>Check for a paid commitment</dt><dd>Is a purchase, renewal, or paid pilot contingent on solving it?</dd></div>
+            </dl>
+          </section>
+
+          <div id="feedback-results" hidden>
+            <section class="feedback-panel feedback-inspector" id="feedback-inspector" aria-labelledby="feedback-inspector-title">
+              <div class="feedback-inspector-heading">
+                <p class="feedback-kicker">Model answers · selected note</p>
+                <h3 id="feedback-inspector-title" tabindex="-1">Inspect the decision</h3>
+                <p class="feedback-review-reason" id="feedback-review-reason"></p>
+              </div>
+
+              <h4>Primary problem</h4>
+              <ul class="feedback-probabilities" id="feedback-theme-probabilities" aria-label="Model probabilities by theme"></ul>
+              <dl class="feedback-binary">
+                <div><dt>Workflow blocker</dt><dd id="feedback-blocker-probability"></dd></div>
+                <div><dt>Paid commitment</dt><dd id="feedback-commitment-probability"></dd></div>
+              </dl>
+
+              <details class="feedback-details feedback-review">
+                <summary>Confirm or correct the decision</summary>
+                <div class="feedback-review-fields">
+                  <label class="feedback-field">
+                    <span>Primary problem</span>
+                    <select id="feedback-review-theme">
+                      {% for key, label in themes.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                    </select>
+                  </label>
+                  <label class="feedback-check"><input type="checkbox" id="feedback-review-blocker"> Workflow blocker</label>
+                  <label class="feedback-check"><input type="checkbox" id="feedback-review-commitment"> Paid commitment</label>
+                </div>
+                <div class="feedback-review-actions">
+                  <button type="button" class="pill feedback-confirm" id="feedback-confirm">Confirm review</button>
+                  <button type="button" class="feedback-link" id="feedback-reset-review" hidden>Undo review</button>
+                </div>
+              </details>
+            </section>
+
+            <section class="feedback-panel feedback-roadmap" aria-labelledby="feedback-roadmap-title">
+              <h3 id="feedback-roadmap-title">Roadmap signals</h3>
+              <p class="feedback-note">Themes rank by blocked notes, then paid commitments, then total notes. Only accepted and confirmed notes count.</p>
+              <div class="feedback-threshold">
+                <div><label for="feedback-threshold">Minimum confidence to accept automatically</label><output id="feedback-threshold-value" for="feedback-threshold">80%</output></div>
+                <input type="range" id="feedback-threshold" min="55" max="98" step="1" value="80" aria-describedby="feedback-threshold-note">
+                <p class="feedback-note" id="feedback-threshold-note">If any answer falls below this threshold, the note goes to review. Adjusting it uses the same model response.</p>
+              </div>
+              <p class="feedback-summary" id="feedback-summary" aria-live="polite"></p>
+              <ul class="feedback-chart" id="feedback-chart" aria-label="Ranked roadmap themes"></ul>
+            </section>
+          </div>
+
+          <details class="feedback-details feedback-method">
+            <summary>How the workflow uses the model</summary>
+            <p>The decision model evaluates three independent questions per note in one request. The first returns probabilities for five possible themes. The second and third return probabilities of a yes. A confident no can pass the review threshold, too.</p>
+            <p>The app applies the threshold and builds the roadmap ranking. A reviewer can change the answer that counts toward the ranking while keeping the original model scores visible.</p>
+            <p><a href="https://aistudio.google.com/docs/decisions-api" target="_blank" rel="noopener noreferrer">Decisions API documentation <span aria-hidden="true">↗</span></a></p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <script type="application/json" id="feedback-data">{{ {'example': example, 'sources': sources, 'themes': themes, 'recorded': recorded}|tojson }}</script>
+  </main>
+{% endblock %}

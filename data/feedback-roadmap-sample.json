@@ -1,0 +1,252 @@
+{
+  "example": [
+    {
+      "source": "interview",
+      "text": "Please add scheduled CSV exports. I rebuild the same executive dashboard in a spreadsheet every Friday. The manual download works. Scheduling it would save me ten minutes."
+    },
+    {
+      "source": "support",
+      "text": "Please add scheduled CSV exports. Our overnight warehouse load depends on a file arriving at 2 a.m. The pipeline cannot run and we have no approved manual transfer or existing connector."
+    },
+    {
+      "source": "sales",
+      "text": "The data team signed a paid pilot with a start date contingent on a warehouse connector. They cannot move regulated data through manual exports and have no other approved path."
+    },
+    {
+      "source": "sales",
+      "text": "A prospect asked whether we might add a Power BI connector. They said it would be interesting, but they have not opened procurement or agreed to a pilot."
+    },
+    {
+      "source": "support",
+      "text": "Each time I submit a saved analysis it times out without writing the results. We could not finish the month-end review and retries failed. Support confirmed there is no alternative way to get those results."
+    },
+    {
+      "source": "support",
+      "text": "The slow refresh is frustrating. Refreshing the page a second time works and I can still finish the weekly review with the same results."
+    },
+    {
+      "source": "research",
+      "text": "A new analyst could not complete initial setup because the first-run invitation required a workspace owner who had left. The only available setup path was the invitation, so the analyst stopped before running a first report."
+    },
+    {
+      "source": "interview",
+      "text": "It took me an extra minute to find the sample dataset on day one. The help article pointed me to it and I finished the first analysis that afternoon."
+    },
+    {
+      "source": "interview",
+      "text": "The team wants a preset for the filters used in our Monday report. We save and reuse a dashboard today, which works, but it is easy to pick the wrong date range."
+    },
+    {
+      "source": "sales",
+      "text": "The buyer signed a renewal amendment contingent on a report that compares regional performance side by side. They still complete the report in a separate spreadsheet for now."
+    },
+    {
+      "source": "interview",
+      "text": "The first-run import was confusing, and I also saw two analyses fail during the same session. The customer switched tools that week. It was unclear which issue made them switch or whether either issue had a workaround."
+    },
+    {
+      "source": "research",
+      "text": "One participant wanted our help center to use the colors in their internal style guide. They described this as a branding preference, with no effect on their work."
+    }
+  ],
+  "result": {
+    "items": [
+      {
+        "blocker": 0.0033733409949947947,
+        "commitment": 0.003147442831879645,
+        "index": 0,
+        "theme": {
+          "choice": "reporting",
+          "confidence": 0.9452706674473256,
+          "probabilities": {
+            "integration": 0.027083375506001456,
+            "onboarding": 0.005089668485780215,
+            "other": 0.015006721108256831,
+            "reliability": 0.007549567452635917,
+            "reporting": 0.9452706674473256
+          }
+        }
+      },
+      {
+        "blocker": 0.9910244016613529,
+        "commitment": 0.0044700308062596075,
+        "index": 1,
+        "theme": {
+          "choice": "integration",
+          "confidence": 0.9770097898246399,
+          "probabilities": {
+            "integration": 0.9770097898246399,
+            "onboarding": 0.0042803248989467845,
+            "other": 0.004615528637828605,
+            "reliability": 0.006211867817098729,
+            "reporting": 0.007882488821485779
+          }
+        }
+      },
+      {
+        "blocker": 0.9773566622598268,
+        "commitment": 0.9916835597797808,
+        "index": 2,
+        "theme": {
+          "choice": "integration",
+          "confidence": 0.9777161415412305,
+          "probabilities": {
+            "integration": 0.9777161415412305,
+            "onboarding": 0.006849103044052797,
+            "other": 0.007376788332362302,
+            "reliability": 0.003510719096391843,
+            "reporting": 0.004547247985962531
+          }
+        }
+      },
+      {
+        "blocker": 0.00647686944976648,
+        "commitment": 0.003420463062452503,
+        "index": 3,
+        "theme": {
+          "choice": "other",
+          "confidence": 0.6942188531447875,
+          "probabilities": {
+            "integration": 0.20174079029669154,
+            "onboarding": 0.006432357975401828,
+            "other": 0.6942188531447875,
+            "reliability": 0.005177365599527958,
+            "reporting": 0.0924306329835911
+          }
+        }
+      },
+      {
+        "blocker": 0.9883685267431944,
+        "commitment": 0.004135365155101623,
+        "index": 4,
+        "theme": {
+          "choice": "reliability",
+          "confidence": 0.9182111700860275,
+          "probabilities": {
+            "integration": 0.008493172447183775,
+            "onboarding": 0.006354446932688924,
+            "other": 0.009411634344767746,
+            "reliability": 0.9182111700860275,
+            "reporting": 0.057529576189332104
+          }
+        }
+      },
+      {
+        "blocker": 0.0031075290060961604,
+        "commitment": 0.0030061199214112206,
+        "index": 5,
+        "theme": {
+          "choice": "reliability",
+          "confidence": 0.854818317402388,
+          "probabilities": {
+            "integration": 0.006941443939906084,
+            "onboarding": 0.006926789782986626,
+            "other": 0.01677073943980228,
+            "reliability": 0.854818317402388,
+            "reporting": 0.11454270943491686
+          }
+        }
+      },
+      {
+        "blocker": 0.9846741119242634,
+        "commitment": 0.002925456747547139,
+        "index": 6,
+        "theme": {
+          "choice": "onboarding",
+          "confidence": 0.9586810592149346,
+          "probabilities": {
+            "integration": 0.004912510322309684,
+            "onboarding": 0.9586810592149346,
+            "other": 0.005492356201504476,
+            "reliability": 0.017384201910202467,
+            "reporting": 0.013529872351048893
+          }
+        }
+      },
+      {
+        "blocker": 0.003923520361793641,
+        "commitment": 0.0028419413455377865,
+        "index": 7,
+        "theme": {
+          "choice": "onboarding",
+          "confidence": 0.9407912800641207,
+          "probabilities": {
+            "integration": 0.005893347916344677,
+            "onboarding": 0.9407912800641207,
+            "other": 0.012493410542896386,
+            "reliability": 0.0097419482698355,
+            "reporting": 0.031080013206802825
+          }
+        }
+      },
+      {
+        "blocker": 0.004724050792106206,
+        "commitment": 0.003332086590834989,
+        "index": 8,
+        "theme": {
+          "choice": "reporting",
+          "confidence": 0.9353496516795058,
+          "probabilities": {
+            "integration": 0.006820133517165858,
+            "onboarding": 0.009107792597480508,
+            "other": 0.01881591327384616,
+            "reliability": 0.02990650893200169,
+            "reporting": 0.9353496516795058
+          }
+        }
+      },
+      {
+        "blocker": 0.030041535055708512,
+        "commitment": 0.9774921019954892,
+        "index": 9,
+        "theme": {
+          "choice": "reporting",
+          "confidence": 0.9712241148078335,
+          "probabilities": {
+            "integration": 0.008292399267723741,
+            "onboarding": 0.003562287780805909,
+            "other": 0.010766198990297269,
+            "reliability": 0.006154999153339467,
+            "reporting": 0.9712241148078335
+          }
+        }
+      },
+      {
+        "blocker": 0.032332036105522044,
+        "commitment": 0.004621183172046843,
+        "index": 10,
+        "theme": {
+          "choice": "other",
+          "confidence": 0.8612668424973553,
+          "probabilities": {
+            "integration": 0.01209244718905204,
+            "onboarding": 0.047139799008042466,
+            "other": 0.8612668424973553,
+            "reliability": 0.06475797434232522,
+            "reporting": 0.014742936963224868
+          }
+        }
+      },
+      {
+        "blocker": 0.002931159241870679,
+        "commitment": 0.0022415390327191072,
+        "index": 11,
+        "theme": {
+          "choice": "other",
+          "confidence": 0.9520461129849831,
+          "probabilities": {
+            "integration": 0.005467635100008992,
+            "onboarding": 0.02086032502244144,
+            "other": 0.9520461129849831,
+            "reliability": 0.004063092893539076,
+            "reporting": 0.017562833999027545
+          }
+        }
+      }
+    ],
+    "model": "gemini-decision-2",
+    "usage": {
+      "input_tokens": 7193
+    }
+  }
+}
