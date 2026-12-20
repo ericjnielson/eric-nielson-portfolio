@@ -1,6 +1,7 @@
 name: 'Deploy to Cloud Run'
 
-# Deploys the app to Cloud Run on every push to main (and on manual dispatch).
+# Cloud Build deploys main automatically. Keep this fallback manual so a merge
+# cannot start a second rollout to the same Cloud Run service.
 # Authenticates to Google Cloud keylessly via Workload Identity Federation.
 #
 # One-time setup is documented in docs/DEPLOYMENT.md. In short, set these
@@ -13,8 +14,6 @@ name: 'Deploy to Cloud Run'
 #   GCP_DEPLOY_SERVICE_ACCOUNT      deployer@PROJECT.iam.gserviceaccount.com
 
 on:
-  push:
-    branches: ['main']
   workflow_dispatch: {}
 
 jobs:
