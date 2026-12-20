@@ -16,18 +16,29 @@
   if (!stage || !canvas || !orbit || !proof || !chapterPanel || !markerLabel || !markerText) return;
   if (typeof window.createConvergenceDrawing !== 'function') return;
 
-  const chapters = Array.from(document.querySelectorAll('[data-sequence-track]'), (element) => ({
-    track: element.dataset.sequenceTrack,
-    category: element.dataset.sequenceCategory || element.textContent.trim(),
-    beats: Array.from(element.querySelectorAll('[data-sequence-evidence]'), ({ dataset }) => ({
+  // The cards below the animation stay grouped by topic. Only the scroll
+  // sequence follows the résumé, including roles that overlap in time.
+  const groups = Array.from(document.querySelectorAll('[data-sequence-track]'));
+  const tracks = groups.map(group => group.dataset.sequenceTrack);
+  const milestones = groups.flatMap(group =>
+    Array.from(group.querySelectorAll('[data-sequence-evidence]'), ({ dataset }) => ({
+      order: Number(dataset.beatOrder),
+      period: dataset.beatPeriod,
+      category: group.dataset.sequenceCategory,
       label: dataset.beatLabel,
       title: dataset.beatTitle,
       detail: dataset.beatDetail,
-    })).filter(({ label, title, detail }) => label && title && detail),
-  })).filter(({ track, beats }) => track && beats.length);
-  if (!chapters.length) return;
+    }))
+  ).filter(({ label, title, detail }) => label && title && detail)
+    .sort((a, b) => a.order - b.order);
+  if (!milestones.length) return;
 
-  const tracks = chapters.map(({ track }) => track);
+  // Spread the story evenly over the four arcs. A change in subject should
+  // never interrupt a line halfway through its path.
+  const chapters = tracks.map((track, index) => ({
+    track,
+    beats: milestones.splice(0, Math.ceil(milestones.length / (tracks.length - index))),
+  }));
   const completedBefore = tracks.map((_, index) => tracks.slice(0, index));
   const beats = chapters.flatMap((chapter, chapterIndex) => chapter.beats.map((beat, beatIndex) => ({
     chapter, chapterIndex, beat, beatIndex,
@@ -71,7 +82,7 @@
       delete chapterPanel.dataset.chapterTrack;
       delete stage.dataset.activeTrack;
     }
-    if (chapterKicker) chapterKicker.textContent = chapter?.category ?? '';
+    if (chapterKicker) chapterKicker.textContent = beat ? `${beat.category} · ${beat.period}` : '';
     if (chapterTitle) chapterTitle.textContent = beat?.title ?? '';
     if (chapterNote) chapterNote.textContent = beat?.detail ?? '';
     if (chapterAccomplishment) chapterAccomplishment.textContent = beat?.label ?? '';
