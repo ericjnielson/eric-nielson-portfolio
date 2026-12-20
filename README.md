@@ -8,7 +8,7 @@ This README is designed as a quick, high-signal briefing for talent partners ass
 - **Operational range:** Air Force Major and adjunct MBA professor with a track record leading cross-functional teams through ambiguity, transformation, and high-stakes launches.
 - **Builder mindset:** Ship AI-enabled workflows, experimentation frameworks, and data-rich storytelling that connect strategy to measurable outcomes.
 
-> 🧭 Want the full context? Explore the live portfolio experience at [idx-test2-3592241-4xeemoth6q-ul.a.run.app](https://idx-test2-3592241-4xeemoth6q-ul.a.run.app/).
+> 🧭 Want the full context? Explore the live portfolio experience at [eniel-portfolio.com](https://eniel-portfolio.com/).
 
 ## What to Review First
 | Focus Area | Link | Why It Resonates |

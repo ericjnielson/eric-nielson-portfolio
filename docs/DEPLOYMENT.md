@@ -1,16 +1,33 @@
 # Deployment
 
-The site runs on **Google Cloud Run** and auto-deploys on every push to `main`
-via `.github/workflows/google-cloudrun-docker.yml`. The workflow authenticates
-keylessly using **Workload Identity Federation (WIF)** — no service-account keys
-are stored in GitHub.
+## Automatic production releases
 
-You only need to do the one-time setup below once. After that, every merge to
-`main` redeploys automatically.
+Google Cloud Build deploys each push to `main` to the `eniel-portfolio` Cloud Run
+service in `us-central1`. The trigger is configured in Google Cloud. Keep it as
+the only automatic deployment to this service. Adding a GitHub Actions push
+trigger would start a second rollout and could exhaust regional CPU quota.
+The two `idx-test2-3592241` triggers in [Cloud Build](https://console.cloud.google.com/cloud-build/triggers?project=robotic-branch-452315-m3)
+are disabled so merges leave the test services unchanged.
+
+After merging, find the commit in [Cloud Build history](https://console.cloud.google.com/cloud-build/builds?project=robotic-branch-452315-m3).
+In [Cloud Run revision history](https://console.cloud.google.com/run/detail/us-central1/eniel-portfolio/revisions?project=robotic-branch-452315-m3),
+verify that the serving revision points to that commit and receives 100% of
+traffic. Check [the live portfolio](https://eniel-portfolio.com/).
+
+## Manual fallback
+
+If the automatic trigger fails or is unavailable, check that no rollout is
+still running and that the commit is not already serving traffic. In GitHub,
+open **Actions → Deploy to Cloud Run → Run workflow** and select `main`.
+The workflow prints the service URL when it finishes.
+
+The steps below set up the optional manual workflow
+(`.github/workflows/google-cloudrun-docker.yml`) using Workload Identity
+Federation. Automatic releases work independently of this setup.
 
 ---
 
-## 1. One-time Google Cloud setup
+### 1. One-time Google Cloud setup for GitHub Actions
 
 Run these in Cloud Shell (or locally with `gcloud`). Fill in the values at top.
 
@@ -53,7 +70,7 @@ for ROLE in \
 done
 ```
 
-## 2. Create the Workload Identity pool + provider
+### 2. Create the Workload Identity pool + provider
 
 ```bash
 gcloud iam workload-identity-pools create "github-pool" \
@@ -76,7 +93,7 @@ echo "GCP_WORKLOAD_IDENTITY_PROVIDER = projects/${PROJECT_NUMBER}/locations/glob
 echo "GCP_DEPLOY_SERVICE_ACCOUNT     = ${SA_EMAIL}"
 ```
 
-## 3. Add GitHub repository Variables
+### 3. Add GitHub repository variables
 
 In GitHub: **Settings → Secrets and variables → Actions → Variables → New
 repository variable**. Add:
@@ -89,19 +106,9 @@ repository variable**. Add:
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | the `projects/.../providers/github-provider` string printed above |
 | `GCP_DEPLOY_SERVICE_ACCOUNT` | the `gh-deployer@...` email printed above |
 
-These are **Variables**, not Secrets — none of them are sensitive (the WIF
-provider string and SA email are safe to expose; security comes from the
-attribute condition binding the pool to this repo).
-
-## 4. Deploy
-
-Push to `main`, or run the workflow manually from the **Actions** tab
-("Deploy to Cloud Run" → **Run workflow**). The job prints the live URL when it
-finishes.
-
 ---
 
-## Notes
+### Manual deployment notes
 
 - **Env vars are preserved.** The workflow does not override env vars, so values
   already set on the service (e.g. `OPENAI_API_KEY`) carry over. To change them,
