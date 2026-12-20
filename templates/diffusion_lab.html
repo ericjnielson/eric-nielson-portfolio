@@ -4,8 +4,8 @@
 {% block scripts %}
   <meta name="description" content="Compare masked diffusion and autoregressive generation on the same prompt. Step through real model predictions and see the math behind each token.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%23b29aff' fill='none' stroke-width='3' d='M11 6H6v20h5M21 6h5v20h-5M12 16h8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=5) }}">
-  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=5) }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=6) }}">
+  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=6) }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -37,6 +37,16 @@
     </div>
     <div class="settings">
       <label class="toggle"><input type="checkbox" id="compare" role="switch" checked><span>Compare models</span></label>
+      <div class="pacing" role="group" aria-label="Playback mode" aria-describedby="sync-note">
+        <button id="synchronized" type="button" aria-pressed="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 17h14M9 4v6m0 4v6M15 4v6m0 4v6"/></svg>
+          Synchronized
+        </button>
+        <button id="realtime" type="button" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="8"/><path d="M10 2h4m-2 0v3m0 8.5 3-3M18 7l1.5-1.5"/></svg>
+          Real time
+        </button>
+      </div>
       <p id="privacy">Your prompt goes to Cloud Run. Avoid sensitive details.</p>
     </div>
   </form>
@@ -66,6 +76,10 @@
           <div class="slots" id="{{ prefix }}slots" role="group" aria-label="{{ title }} answer positions. Choose a token to revisit its step."></div>
           <div class="legend"><span>{{ 'Unwritten' if prefix else 'Masked' }}</span><span>Earlier</span><span>This step</span></div>
         </div>
+      </div>
+      <div class="timing">
+        <span>First pass <b id="{{ prefix }}first-time"></b></span>
+        <span><span id="{{ prefix }}time-label">Elapsed</span> <b id="{{ prefix }}elapsed"></b></span>
       </div>
     </section>
     {% endfor %}
@@ -107,6 +121,7 @@
           <h3 id="{{ prefix }}prediction-title">{{ title }}</h3>
           <span class="pass-label" id="{{ prefix }}pass"></span>
         </div>
+        <p class="waiting" hidden>Waiting for the first prediction.</p>
         <div class="row selection">
           <span class="focus-word" id="{{ prefix }}focus-word"></span>
           {% if not prefix %}
@@ -169,9 +184,12 @@
   <h3>Autoregressive generation</h3>
   <p>SmolLM2 starts with the prompt alone. Each pass chooses the most likely next token. That token becomes part of the context for the next pass. The cursor marks where the next token will go.</p>
   <h3>Reading the comparison</h3>
-  <p>Each playback step advances both models by one pass. When one finishes, its answer stays visible while the other continues. The server alternates between models and the player sets the pace. This view compares the order of decisions. It cannot tell you which model runs faster.</p>
+  <p><strong>Synchronized</strong> pairs each model’s first pass, second pass and so on. Use the speed control to slow down or speed up the explanation. Once one model finishes, its answer stays visible.</p>
+  <p><strong>Real time</strong> shows each pass when that model finishes it. The models run independently on the same server. Switch views to replay the same responses without sending the prompt again. The arrows move one prediction event at a time.</p>
+  <p>The clocks start together once the models and prompts are ready. <strong>First pass</strong> measures time to the first predictions. <strong>Total time</strong> includes every pass through the end marker or token limit. Loading and network delays are excluded. Live updates can arrive late. Replay uses the recorded times.</p>
+  <p>Compare these two runs carefully. The models share CPU resources, produce different lengths and split words differently. A shorter time here only tells you which response finished sooner on this run.</p>
   <p>Colored bars show new choices. Select a filled bar to revisit that choice or a mask in the current block to see alternatives. The token maps include formatting such as <strong>PAD</strong> for padding, <strong>END</strong> for the stop token and <strong>[/Answer]</strong> for the end of a diffusion answer.</p>
-  <p>The models have different training and split words differently. Their probabilities describe token choices within their own vocabularies. Both models can produce confident mistakes, repeat words or reach the token limit mid-sentence.</p>
+  <p>Each model’s probabilities describe token choices within its own vocabulary. Both models can produce confident mistakes, repeat words or reach the token limit mid-sentence.</p>
   <h3>Playback and privacy</h3>
   <p><strong>Generate</strong> sends your prompt to the portfolio server. Avoid sensitive information. <strong>Pause</strong> freezes playback while the server continues. <strong>Stop</strong> closes the stream. Replaying a run uses the scores already in your browser.</p>
 </dialog>

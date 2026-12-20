@@ -88,7 +88,25 @@ body:has(.guide[open]) { overflow: hidden; }
 #state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--signal); }
 #state[data-active]::before { background: var(--highlight, var(--aqua)); }
 
-.settings { display: flex; align-items: center; gap: 12px; margin: 9px 1px 16px; justify-content: space-between; }
+.settings { display: flex; align-items: center; gap: 20px; margin: 12px 1px 16px; }
+.settings p { margin-left: auto; }
+.pacing {
+  display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 3px;
+  border: 1px solid #343443; border-radius: 10px; background: #101119;
+}
+.pacing button {
+  min-height: 32px; padding-inline: 11px; font-size: 13px; gap: 7px; color: var(--muted);
+  background: transparent; border: 1px solid transparent; border-radius: 7px;
+}
+.pacing button[aria-pressed=true] { color: var(--light); background: #302648; border-color: #554472; }
+.pacing button svg { width: 16px; height: 16px; }
+.timing {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  margin: 13px 2px 0; color: var(--muted); font-size: 13px;
+}
+.timing b { color: var(--highlight); margin-left: 5px; font: 600 14px var(--mono); }
+.probability-panel.pending > :not(.row:first-child, .waiting) { display: none; }
+.waiting { font-size: 14px; margin-top: 24px; }
 .lab select {
   appearance: auto; cursor: pointer; font: 500 14px Inter, sans-serif; color: var(--ink);
   min-height: 44px; padding: 0 10px; background: var(--surface); border-radius: 9px; border: 1px solid #37364b;
@@ -211,6 +229,9 @@ body:has(.guide[open]) { overflow: hidden; }
 .solo .breakdown { grid-column: 1 / -1; margin-top: 12px; }
 @media (max-width: 990px) {
   .model-card, .probability-panel { padding: 14px; }
+  .settings { gap: 12px; }
+  .pacing button { padding-inline: 8px; gap: 5px; font-size: 12px; }
+  .timing, .timing b { font-size: 12px; }
   .model-header h2 { font-size: 20px; gap: 6px; }
   .pair { gap: 12px; }
   .stage { padding: 12px; }
@@ -233,8 +254,12 @@ body:has(.guide[open]) { overflow: hidden; }
   .entry { grid-column: 1 / -1; padding: 8px 10px; }
   .entry svg { display: none; }
   .lab .tools select, .lab #generate { min-height: 38px; font-size: 13px; }
-  .settings { margin: 9px 0 12px; }
-  .settings p { font-size: 11px; }
+  .settings { margin: 8px 0 10px; flex-wrap: wrap; gap: 5px; justify-content: space-between; }
+  .settings p { font-size: 11px; flex-basis: 100%; text-align: left; }
+  .pacing { padding: 2px; border-radius: 8px; }
+  .pacing button { font-size: 12px; min-height: 30px; }
+  .timing { margin: 7px 1px 0; }
+  .timing b { margin-left: 2px; }
   .toggle { white-space: nowrap; font-size: 12px; gap: 6px; }
   .toggle input { flex-shrink: 0; }
   .pair { grid-template-columns: 1fr; gap: 10px; }
@@ -273,6 +298,10 @@ body:has(.guide[open]) { overflow: hidden; }
   .method { flex-direction: column; align-items: start; }
   .method p a { white-space: normal; overflow-wrap: anywhere; }
 }
+@media (max-width: 460px) {
+  .pacing button svg { display: none; }
+  .timing { font-size: 11px; }
+}
 @media (max-width: 419px) {
   .lab .guide-button { font-size: 11px; }
   #play svg { display: none; }
@@ -282,13 +311,16 @@ body:has(.guide[open]) { overflow: hidden; }
 }
 @media (max-width: 360px) {
   .diffusion-page .navigation a { font-size: 12px; }
+  .pacing button { font-size: 11px; padding-inline: 5px; }
+  .toggle { font-size: 11px; gap: 4px; }
+  .timing, .timing b { font-size: 11px; }
   .diffusion-page .header { gap: 6px; }
   .model-header svg { display: none; }
   .stage-heading { font-size: 10px; }
   .transport button, .transport select, .lab #back, .lab #forward { padding-inline: 3px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .passage .new { animation: reveal .25s ease-out; }
+  .lab:not(.realtime) .passage .new { animation: reveal .25s ease-out; }
   @keyframes reveal { from { opacity: .45; } }
 }
 @media (prefers-reduced-motion: reduce) {

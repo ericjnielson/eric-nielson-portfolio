@@ -24,7 +24,20 @@ The [recording](../static/diffusion-example.mjs) gives each model 32 tokens for 
 | --- | --- |
 | A quiet forest, peaceful and still,<br>Nature's secrets, pure and true. | In the stillness of the forest,<br>A place of ancient secrets,<br>Where the trees whisper tales,<br>Of ages past, and mysteries untold. |
 
-**One playback step equals one pass per unfinished model.** The server alternates between models and the player sets the pace. The first completed answer stays visible. The models use different prompt templates, tokenizers and training data. Pass counts cannot establish which runs faster or writes better answers.
+## Compare generation times
+
+**Synchronized** pairs each active model’s next pass, with adjustable playback speed. **Real time** places each pass on a shared clock as soon as that model finishes it. Toggle between the two views during generation, while paused or on replay. Both use the same responses and scores from a single request. In real time, the arrows move by one completion and the slider visits each event in order.
+
+In the recorded poem, the first 820 milliseconds cover six diffusion passes and seventeen autoregressive passes. The diffusion model finished in fewer passes, but took longer on this run.
+
+| Recorded on a shared CPU | First pass | Total time | Passes | Stop condition |
+| --- | ---: | ---: | ---: | --- |
+| LFM2.5 | 173 ms | 1.85 s | 13 | End marker |
+| SmolLM2 | 116 ms | 1.59 s | 32 | Token limit |
+
+The server starts a shared monotonic clock after the requested models load and tokenize the prompt. Each model works independently. The clock includes inference, token selection and scheduling through the latest completed pass. It excludes model setup and network delivery. A first diffusion pass can produce scattered tokens before a sentence is readable.
+
+These times describe one local run. Different answer lengths, tokenizers, hardware and CPU contention affect the results. The recorded example keeps its original timings on every device. Live network delays or a busy browser can cause several updates to appear together. Replay uses the measured timestamps, and you can inspect each individual pass with the arrows.
 
 ## Inspect a decision
 
@@ -42,13 +55,13 @@ Diffusion scores 64,401 choices after excluding the mask and alignment rows. Smo
 Both Flask entry points accept `POST /diffusion-lab/generate` with a JSON body.
 
 ```json
-{"prompt":"Write a short poem about a quiet forest.","size":32,"mode":"compare"}
+{"prompt":"Write a short poem about a quiet forest.","size":32,"mode":"compare","timed":true}
 ```
 
 - The newline-delimited JSON stream begins with `starting` and `ready`. The latter contains the formatted prompt lengths `offset` and `autoregressiveOffset`.
-- Each `{"type":"frame","frame":…,"autoregressive":…}` message carries one pass per active model. Each side includes `accepted` positions and scored `rows` with the top five token IDs, strings, logits, probabilities and denominator `sum`. Positions start at zero on the wire and one in the UI.
-- Each model supplies `answer` on its last pass. Later messages use `null` for that side. The autoregressive frame also supplies cumulative `text`. An `error` event terminates the stream.
-- Omitting `mode` or specifying `"diffusion"` preserves the original single-model stream without the autoregressive fields.
+- With `timed: true`, each message carries one new pass in either `frame` (diffusion) or `autoregressive`. In a comparison the other field is `null`. Each populated frame includes `elapsedMs` measured at pass completion, `accepted` positions and scored `rows` with the top five token IDs, strings, logits, probabilities and denominator `sum`. Positions start at zero on the wire and one in the UI.
+- Each model supplies `answer` on its last pass. The autoregressive frame also supplies cumulative `text`. An `error` event terminates the stream.
+- Omitting `mode` or specifying `"diffusion"` runs only diffusion. Older clients that omit `timed` receive the original untimed format with one pass per active model per message. The current player always requests timing data for both playback modes.
 
 Pause freezes playback while steps continue to arrive. Stop closes the stream. A pass in progress can finish before the server detects a disconnect. The server omits prompts from application logs and sets `Cache-Control: no-store`. Avoid sensitive inputs. The endpoint is public and allows the cross-origin browser client `https://ericjnielson.github.io`.
 
@@ -84,4 +97,4 @@ python3 -m scripts.check_diffusion_model
 
 Verify one POST per comparison, both responses, pause, rewind, stop, retry and diffusion-only mode. To replace the recording deliberately, run `python3 scripts/record_diffusion_example.py` and review the updated examples. CPU kernels can change close predictions.
 
-Run `python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html` for a single-file export. Opening it directly supports recorded playback. Generating both answers from GitHub Pages requires the approved origin and a deployed backend supporting comparison.
+Run `python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html` for a single-file export. Opening it directly supports recorded playback. Generating both answers from GitHub Pages requires the approved origin and a deployed backend supporting timed generation.

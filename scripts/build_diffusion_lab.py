@@ -38,8 +38,9 @@ def replace_once(source, original, replacement):
 def inline_module():
     # Inline the real recorded trace so replay works without a network.
     main = (STATIC / "diffusion-lab.mjs").read_text(encoding="utf-8")
-    script = replace_once(main, "./diffusion-example.mjs?v=5", data_url("diffusion-example.mjs", "text/javascript"))
-    return script.replace("</", r"<\/")
+    for module in ("diffusion-example.mjs", "diffusion-timeline.mjs"):
+        main = replace_once(main, f"./{module}?v=6", data_url(module, "text/javascript"))
+    return main.replace("</", r"<\/")
 
 
 def build():

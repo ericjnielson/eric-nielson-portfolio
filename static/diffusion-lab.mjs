@@ -1,4 +1,5 @@
-import example from './diffusion-example.mjs?v=5';
+import example from './diffusion-example.mjs?v=6';
+import {buildTimeline, pointAt} from './diffusion-timeline.mjs?v=6';
 
 const $ = id => document.getElementById(id);
 const write = (id, value) => { $(id).textContent = value; };
@@ -18,14 +19,21 @@ const pausePath = 'M5 4h5v16H5ZM14 4h5v16h-5Z';
 const playPath = $('play-icon').getAttribute('d');
 const arrowPath = $('generate-icon').getAttribute('d');
 
-let run, step, selected, playing, timer, controller;
-let failure = '', preview = false;
+let run, step, selected, playing, timer, controller, points;
+let failure = '', preview = false, realtime = false;
+let origin = null, pausedAt = 0;
 const paired = () => $('compare').checked;
-const received = () => Math.max(run.frames.length, paired() ? run.autoregressive.length : 0);
+const received = () => points.length - 1;
 const complete = frame => frame?.answer !== undefined;
 const finished = () => complete(run.frames.at(-1)) && (!paired() || complete(run.autoregressive.at(-1)));
-const pass = (frames) => Math.min(step, frames.length);
+const pass = frames => frames === run.frames ? points[step].left : points[step].right;
 const live = () => Boolean(controller) && !finished();
+const seconds = ms => (ms / 1000).toFixed(2) + ' s';
+const duration = ms => ms < 1000 ? Math.round(ms) + ' ms' : seconds(ms);
+
+function rebuild() {
+  points = buildTimeline(run.frames, paired() ? run.autoregressive : null, realtime, live());
+}
 
 function reset(data, mode) {
   clearTimeout(timer);
@@ -34,7 +42,10 @@ function reset(data, mode) {
   step = 0;
   selected = -1;
   failure = '';
+  origin = null;
+  pausedAt = 0;
   run = {autoregressive: [], ...data, mode};
+  rebuild();
 }
 
 function seeExample(intro = false) {
@@ -43,7 +54,7 @@ function seeExample(intro = false) {
   prompt.value = example.prompt;
   resize();
   preview = intro;
-  if (intro) show(6);
+  if (intro) show(realtime ? pointAt(points, run.frames[5].elapsedMs) : 6);
   else { show(0); play(); }
 }
 
@@ -61,14 +72,15 @@ function edit() {
 
 function show(n, slot) {
   step = n;
+  pausedAt = points[n].ms;
   const left = run.frames[pass(run.frames) - 1];
   selected = slot ?? left?.accepted[0] ?? -1;
   paint();
-  const notice = [`Step ${step}.`];
-  if (complete(left)) notice.push('Diffusion. ' + left.answer);
+  const notice = [realtime ? seconds(points[step].ms) : `Step ${step}.`];
+  if (complete(left) && points[step - 1]?.left !== points[step].left) notice.push('Diffusion. ' + left.answer);
   if (paired()) {
     const right = run.autoregressive[pass(run.autoregressive) - 1];
-    if (complete(right)) notice.push('Autoregressive. ' + right.answer);
+    if (complete(right) && points[step - 1]?.right !== points[step].right) notice.push('Autoregressive. ' + right.answer);
   }
   write('announce', notice.join(' '));
 }
@@ -76,6 +88,7 @@ function show(n, slot) {
 function pause() {
   clearTimeout(timer);
   timer = null;
+  if (playing && realtime && origin !== null) pausedAt = performance.now() - origin;
   playing = preview = false;
   controls();
 }
@@ -84,15 +97,25 @@ function play() {
   if (preview || (step === received() && !live())) show(0);
   playing = true;
   preview = false;
+  origin = performance.now() - pausedAt;
   schedule();
 }
 
-// Keep playback readable even when the server sends several passes together.
-// A paused viewer can inspect an old frame while new frames accumulate.
+// Use a single wall-clock origin for the whole replay. Delayed callbacks and
+// network bursts can skip a paint, but never add a delay to each model pass.
 function schedule() {
+  if (playing && realtime && origin !== null) {
+    const due = pointAt(points, performance.now() - origin);
+    if (due > step) show(due);
+  }
   if (step === received() && !live()) playing = false;
   if (playing && !timer && step < received()) {
-    timer = setTimeout(advance, (step ? 700 : 350) / Number($('speed').value));
+    if (realtime) {
+      const delay = origin + points[step + 1].ms - performance.now();
+      timer = setTimeout(() => { timer = null; schedule(); }, Math.max(0, delay));
+    } else {
+      timer = setTimeout(advance, (step ? 700 : 350) / Number($('speed').value));
+    }
   }
   controls();
 }
@@ -103,11 +126,26 @@ function advance() {
   schedule();
 }
 
+function changeTiming(next) {
+  if (realtime === next) return;
+  const ms = points[step].ms;
+  clearTimeout(timer);
+  timer = null;
+  realtime = next;
+  rebuild();
+  // Match the latest moment represented in the previous view, using only
+  // passes already received. Switching views never submits a new prompt.
+  show(pointAt(points, ms));
+  if (playing && origin !== null) origin = performance.now() - points[step].ms;
+  schedule();
+}
+
 const failures = {
   busy: 'The model is busy. Try again in a few seconds.',
   rate_limit: 'The lab is at capacity. Try again in a minute.',
   prompt_too_long: 'This prompt uses too many tokens. Try a shorter question.',
   timeout: 'The run timed out. Try a shorter prompt or fewer tokens.',
+  timing: 'This server did not send generation times. Try the recorded example.',
   unavailable: 'The server could not finish this run. Retry or play the recorded example.',
   offline: 'Could not reach the model server. Check your connection or play the example.'
 };
@@ -117,6 +155,7 @@ function interrupt(message = '') {
   controller = null;
   failure = message;
   run.mode = 'stopped';
+  rebuild();
   pause();
   paint();
   write('announce', failure || 'Generation stopped.');
@@ -125,7 +164,7 @@ function interrupt(message = '') {
 async function streamFrames(signal) {
   const response = await fetch($('composer').action, {
     method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({prompt: run.prompt, size: run.size, mode: paired() ? 'compare' : 'diffusion'}),
+    body: JSON.stringify({prompt: run.prompt, size: run.size, timed: true, mode: paired() ? 'compare' : 'diffusion'}),
     signal, credentials: 'omit', cache: 'no-store'
   });
   if (!response.ok) {
@@ -155,14 +194,21 @@ async function streamFrames(signal) {
           return;
         }
         if (data.type === 'ready') {
+          origin = performance.now();
           run.offset = data.offset;
           run.autoregressiveOffset = data.autoregressiveOffset;
           if (paired() && !run.autoregressiveOffset) throw new Error('Comparison is unavailable');
         }
         if (data.type !== 'frame') continue;
+        if (origin === null || [data.frame, data.autoregressive].some(frame =>
+          frame && (!Number.isFinite(frame.elapsedMs) || frame.elapsedMs < 0))) {
+          interrupt(failures.timing);
+          return;
+        }
         if (data.frame) run.frames.push(data.frame);
         if (data.autoregressive) run.autoregressive.push(data.autoregressive);
         if (finished()) controller = null;
+        rebuild();
         if (!step) emptyPanel();
         schedule();
         if (finished()) return;
@@ -202,6 +248,10 @@ function controls() {
   const last = received();
   $('main').classList.toggle('solo', !paired());
   $('compare').disabled = active;
+  $('main').classList.toggle('realtime', realtime);
+  $('realtime').setAttribute('aria-pressed', String(realtime));
+  $('synchronized').setAttribute('aria-pressed', String(!realtime));
+  $('speed').parentElement.hidden = realtime;
   write('intro-text', paired() ? comparisonIntro : 'Watch a diffusion model turn masked positions into an answer, two tokens at a time.');
   write('example', filePreview ? 'Reset' : run.mode === 'example' ? 'New prompt' : 'Example');
   $('example').hidden = active;
@@ -209,7 +259,7 @@ function controls() {
   $('generate').disabled = filePreview || !prompt.value.trim();
   write('generate-label', active ? 'Stop' : failure ? 'Retry' : paired() ? 'Generate both' : 'Generate');
   $('generate-icon').setAttribute('d', active ? 'M5 5h14v14H5Z' : arrowPath);
-  write('privacy', failure || (active ? (last ? `Received step ${last} · Pause freezes playback` :
+  write('privacy', failure || (active ? (last ? 'Generating · Pause freezes playback' :
     'Waiting for the first model step…') : initialNote));
   $('play').disabled = !last;
   $('play-icon').setAttribute('d', playing ? pausePath : playPath);
@@ -217,16 +267,20 @@ function controls() {
     step === last && last && !active ? 'Replay' : 'Play');
   $('back').disabled = !step;
   $('forward').disabled = step >= last;
-  const limit = paired() ? run.size : run.size / 2;
+  const limit = paired() ? run.size * (realtime ? 1.5 : 1) : run.size / 2;
   range.max = active ? limit : last || limit;
   range.value = step;
   range.disabled = !last;
   range.style.setProperty('--progress', (step / Number(range.max)) * 100 + '%');
-  write('sync-note', paired() ? 'Each step shows one pass per active model.' :
-    'One diffusion pass per step · Two gaps filled at a time.');
   const total = Number(range.max);
-  range.setAttribute('aria-valuetext', `Step ${step} of ${total}`);
-  write('fraction', active ? `Step ${step} · Live` : `Step ${step} / ${total}`);
+  const timestamp = seconds(points[step].ms);
+  const label = active ? `Step ${step} · Live` : `Step ${step} / ${total}`;
+  const time = active || !last ? timestamp : timestamp + ' / ' + seconds(points[last].ms);
+  range.setAttribute('aria-valuetext', realtime ? `Event ${step} at ${timestamp}` : label);
+  write('fraction', realtime ? time : label);
+  write('sync-note', realtime ? 'Measured from model readiness. Loading time excluded.' :
+    paired() ? 'One pass per model at a time. Clocks show actual generation time.' :
+      'One diffusion pass per step. Clocks show actual generation time.');
   const status = failure ? 'Run interrupted' : active && !last ? 'Starting model' :
     run.mode === 'example' ? 'Recorded example' : run.mode === 'draft' ? 'Ready to generate' :
     run.mode === 'stopped' ? 'Stopped' : active ? (playing ? 'Generating' : 'Paused') : 'Your run';
@@ -237,7 +291,7 @@ function controls() {
 function emptyPanel() {
   $('predictions').hidden = true;
   $('empty-results').hidden = false;
-  const loading = live() && !run.frames.length;
+  const loading = live() && !received();
   $('load-progress').hidden = !loading;
   const heading = failure ? 'Run interrupted' :
     loading ? 'Waiting for predictions…' :
@@ -245,7 +299,7 @@ function emptyPanel() {
   write('empty-heading', heading);
   write('empty-description', failure || (loading ?
     'The server may need a moment to load the model. Each step will appear here as it arrives.' :
-    run.mode === 'draft' || !run.frames.length && !live() ?
+    run.mode === 'draft' || !received() && !live() ?
     'Generate with your prompt or choose Example to replay a recorded run.' :
     paired() ? 'Diffusion starts with masks. The autoregressive model starts with an empty answer.' : 'The first pass scores the open positions in the first block.'));
 }
@@ -265,7 +319,12 @@ function response(ar, frames) {
     for (const i of f.accepted) tokens[i] = {at: j + 1, value: rowAt(f, i).top[0].token};
   }
   const done = complete(frame);
+  const side = ar ? 'right' : 'left';
+  const changed = n > 0 && points[step - 1]?.[side] !== n;
   const filled = ar ? n : n * 2;
+  write(prefix + 'first-time', frame ? duration(frames[0].elapsedMs) : '…');
+  write(prefix + 'elapsed', frame ? duration(frame.elapsedMs) : '0 ms');
+  write(prefix + 'time-label', done ? 'Total time' : n ? `Pass ${n} at` : 'Elapsed');
   const left = run.size - filled;
   write(prefix + 'count', ar ? `${filled} / ${run.size} tokens` : `${filled} / ${run.size} positions filled`);
   write(prefix + 'remaining', done ? (ar && !frame.ended ? 'Token limit' : `Finished · Step ${n}`) :
@@ -279,7 +338,7 @@ function response(ar, frames) {
     const boundary = text.startsWith(earlier) ? earlier.length : 0;
     passage.append(text.slice(0, boundary));
     const latest = document.createElement('span');
-    latest.className = 'new';
+    if (changed) latest.className = 'new';
     latest.textContent = text.slice(boundary);
     passage.append(latest);
     const cursor = document.createElement('span');
@@ -289,19 +348,20 @@ function response(ar, frames) {
   }
   const visible = frame && !ar ? (frame.block + 1) * 16 : 16;
   for (const [i, token] of tokens.entries()) {
-    const current = token?.at === step;
+    const current = changed && token?.at === n;
     const active = frame && rowAt(frame, i);
     const bar = document.createElement('button');
     bar.type = 'button';
     bar.className = token ? (current ? 'new' : 'old') : (done ? 'unused' : '');
     bar.disabled = !token && !active;
-    bar.setAttribute('aria-pressed', String(ar ? i === n - 1 && step === n : i === selected && step === n));
+    bar.setAttribute('aria-pressed', String(ar ? current : i === selected && (changed || !done)));
     bar.title = `Position ${i + 1} · ` + (token ? `${tokenName(token.value)} · Step ${token.at}` :
       done ? 'Unused' : ar ? 'Unwritten' : 'Masked');
     bar.setAttribute('aria-label', bar.title);
     bar.onclick = () => {
       pause();
-      show(token?.at ?? n, ar ? undefined : i);
+      const target = token ? points.findIndex(point => point[side] === token.at) : step;
+      show(target, ar ? undefined : i);
       slots.children[i]?.focus({preventScroll: true});
     };
     slots.append(bar);
@@ -332,11 +392,20 @@ function predictions(ar, frames) {
   const prefix = ar ? 'ar-' : '';
   const n = pass(frames);
   const frame = frames[n - 1];
+  const panel = $(prefix + 'prediction-title').closest('section');
+  panel.classList.toggle('pending', !frame);
+  panel.querySelector('.waiting').hidden = Boolean(frame);
+  if (!frame) {
+    write(prefix + 'pass', '0 passes');
+    panel.querySelector('.waiting').textContent = run.mode === 'stopped' ?
+      'This run stopped before the first prediction.' : 'Waiting for the first prediction.';
+    return;
+  }
   const row = ar ? frame.rows[0] : rowAt(frame, selected);
   const choices = $(prefix + 'choices');
   const values = $(prefix + 'values');
   const put = (key, value) => write(prefix + key, value);
-  put('pass', n < step ? `Finished at step ${n}` : `Step ${n}`);
+  put('pass', complete(frame) ? `Finished at step ${n}` : `Step ${n}`);
   const accepted = frame.accepted.includes(row.slot);
   put('focus-word', `Position ${position(row.slot)} · ${accepted ? 'Chosen' : 'Still masked'}`);
   choices.replaceChildren();
@@ -439,6 +508,8 @@ range.oninput = () => {
 };
 $('next').onclick = () => move(1);
 $('prev').onclick = () => move(-1);
+$('realtime').onclick = () => changeTiming(true);
+$('synchronized').onclick = () => changeTiming(false);
 $('speed').onchange = () => {
   clearTimeout(timer);
   timer = null;
@@ -447,7 +518,11 @@ $('speed').onchange = () => {
 $('compare').onchange = () => {
   pause();
   if (paired() && !run.autoregressive.length) edit();
-  else show(Math.min(step, received()));
+  else {
+    const ms = points[step].ms;
+    rebuild();
+    show(pointAt(points, ms));
+  }
 };
 window.addEventListener('resize', resize);
 seeExample(true);

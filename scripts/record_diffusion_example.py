@@ -3,25 +3,35 @@
 import json
 import sys
 from pathlib import Path
+from time import monotonic
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from autoregressive_model import generate as autoregressive
 from diffusion_model import generate as diffusion
+from diffusion_routes import timed_model_events
 
 
 def record():
     prompt = "Write a short poem about a quiet forest."
     size = 32
-    trace = {"prompt": prompt, "size": size}
-    for name, offset, generate in (
-        ("frames", "offset", diffusion),
-        ("autoregressive", "autoregressiveOffset", autoregressive),
-    ):
-        events = generate(prompt, size)
-        trace[offset] = next(events)["offset"]
-        trace[name] = [event["frame"] for event in events]
+    models = {"frame": diffusion, "autoregressive": autoregressive}
+    events = timed_model_events(prompt, size, models, None, monotonic())
+    ready = next(events)
+    trace = {
+        "prompt": prompt, "size": size,
+        "offset": ready["offset"], "autoregressiveOffset": ready["autoregressiveOffset"],
+        "frames": [], "autoregressive": [],
+    }
+    for event in events:
+        if event["type"] != "frame":
+            raise RuntimeError("Could not record the timed comparison")
+        if event["frame"]:
+            trace["frames"].append(event["frame"])
+        if event["autoregressive"]:
+            trace["autoregressive"].append(event["autoregressive"])
+    for name in ("frames", "autoregressive"):
         if "answer" not in trace[name][-1]:
             raise RuntimeError("Incomplete server trace")
     output = ROOT / "static" / "diffusion-example.mjs"
