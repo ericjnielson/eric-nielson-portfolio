@@ -17,6 +17,7 @@ This README is designed as a quick, high-signal briefing for talent partners ass
 | Voice of the Customer | [VOC Program](templates/voc.html) | Demonstrates a closed-loop signal pipeline prioritizing 50+ roadmap enhancements across GTM, product, and support. |
 | High-Stakes GTM | [Amazon Prime Events](templates/Peas.html) | Details the experimentation, automation, and crisis playbooks that protected Prime Day revenue globally. |
 | Applied AI & Forecasting | [CFB Prediction Model](templates/cfbpredictions.html) & [Feature ROI Forecasting](templates/forecasting.html) | Highlights model design, explainability, and executive storytelling for investment decisions. |
+| AI education | [Diffusion Lab](docs/DIFFUSION_LAB.md) | Turn text into a noisy image, inspect the math for one pixel, and train a small noise predictor in the browser. |
 | Coaching & Scale | [MBA Teaching Assistant](templates/teaching_assistant.html) & [Teaching Feedback](templates/teaching_feedback.html) | Shows how I build psychological safety and feedback loops to up-level talent. |
 
 ## What I Bring to a Product Org

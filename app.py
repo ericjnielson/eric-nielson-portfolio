@@ -159,6 +159,10 @@ class PortfolioApp:
         def rl():
             return self.rl()
 
+        @self.app.route('/diffusion-lab')
+        def diffusion_lab():
+            return render_template('diffusion_lab.html')
+
         @self.app.route('/teaching_assistant')
         def teaching_assistant():
             return self.teaching_assistant_page()

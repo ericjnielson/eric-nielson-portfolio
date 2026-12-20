@@ -277,6 +277,10 @@ def aperture():
 def rl():
     return render_template('reinforcement_learning.html')
 
+@app.route('/diffusion-lab')
+def diffusion_lab():
+    return render_template('diffusion_lab.html')
+
 @app.route('/teaching_assistant')
 def teaching_assistant():
     return render_template('teaching_assistant.html')
