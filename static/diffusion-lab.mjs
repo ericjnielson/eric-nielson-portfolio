@@ -3,7 +3,10 @@ import example from './diffusion-example.mjs';
 const $ = id => document.getElementById(id);
 const write = (id, value) => { $(id).textContent = value; };
 const prompt = $('prompt'), length = $('size'), range = $('step');
-const initialNote = $('download').textContent;
+const filePreview = location.protocol === 'file:';
+const initialNote = filePreview
+  ? 'Offline preview · Open the hosted lab to generate a new answer.'
+  : $('privacy').textContent;
 const percent = p => p > 0 && p < .0005 ? '<0.1%' : (p * 100).toFixed(1) + '%';
 const position = i => String(i + 1).padStart(2, '0');
 const tokenName = s => s === '<|pad|>' ? 'PAD' : s === '<|im_end|>' ? 'END'
@@ -13,16 +16,16 @@ const pausePath = 'M5 4h5v16H5ZM14 4h5v16h-5Z';
 const playPath = $('play-icon').getAttribute('d');
 const arrowPath = $('generate-icon').getAttribute('d');
 
-let run, step, selected, playing, timer, worker, loading, waiting, autoFollow;
-let failure = '', progress = 0, preview = false;
-const busy = () => loading || waiting;
+let run, step, selected, playing, timer, controller;
+let failure = '', preview = false;
 const finished = () => run.frames.at(-1)?.answer !== undefined;
-const live = () => run.mode === 'live' && !failure && !finished();
+const live = () => Boolean(controller) && !finished();
 
 function reset(data, mode) {
   clearTimeout(timer);
-  playing = waiting = autoFollow = loading = preview = false;
-  step = progress = 0;
+  timer = null;
+  playing = preview = false;
+  step = 0;
   selected = -1;
   failure = '';
   run = {...data, mode};
@@ -60,93 +63,122 @@ function show(n, slot) {
 
 function pause() {
   clearTimeout(timer);
-  playing = autoFollow = preview = false;
+  timer = null;
+  playing = preview = false;
   controls();
 }
 
 function play() {
   if (preview || (step === run.frames.length && !live())) show(0);
-  playing = autoFollow = true;
+  playing = true;
   preview = false;
   schedule();
 }
 
+// Keep playback readable even when the server sends several passes together.
+// A paused viewer can inspect an old frame while new frames accumulate.
 function schedule() {
-  clearTimeout(timer);
   if (step === run.frames.length && !live()) playing = false;
-  if (playing && !busy()) timer = setTimeout(advance, step === run.frames.length ? 350 : 1150);
+  if (playing && !timer && step < run.frames.length) {
+    timer = setTimeout(advance, step ? 900 : 350);
+  }
   controls();
 }
 
 function advance() {
+  timer = null;
   if (step < run.frames.length) show(step + 1);
-  else if (live() && !busy()) {
-    waiting = autoFollow = true;
-    worker.postMessage({type: 'next'});
-  }
   schedule();
 }
 
-function stopWorker() {
-  worker?.terminate();
-  worker = null;
-  loading = waiting = playing = autoFollow = false;
-  clearTimeout(timer);
-}
+const failures = {
+  busy: 'The model is busy. Try again in a few seconds.',
+  rate_limit: 'The lab is at capacity. Try again in a minute.',
+  prompt_too_long: 'This prompt uses too many tokens. Try a shorter question.',
+  timeout: 'The run timed out. Try a shorter prompt or fewer tokens.',
+  unavailable: 'The server could not finish this run. Retry or play the recorded example.',
+  offline: 'Could not reach the model server. Check your connection or play the example.'
+};
 
-function failed(phase) {
-  stopWorker();
-  failure = phase === 'loading'
-    ? 'Check your connection and allow Hugging Face and jsDelivr. Try a desktop browser with several GB of free memory.'
-    : 'Try a shorter prompt or 16 tokens on a desktop browser with more available memory.';
-  write('announce', failure);
+function interrupt(message = '') {
+  controller?.abort();
+  controller = null;
+  failure = message;
+  run.mode = 'stopped';
+  pause();
   paint();
+  write('announce', failure || 'Generation stopped.');
 }
 
-function receive({data}) {
-  if (data.type === 'error') return failed(data.phase);
-  if (data.type === 'loading') {
-    progress = data.percent;
-    emptyPanel();
+async function streamFrames(signal) {
+  const response = await fetch($('composer').action, {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({prompt: run.prompt, size: run.size}),
+    signal, credentials: 'omit', cache: 'no-store'
+  });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    if (!signal.aborted) interrupt(failures[detail.code] || failures.unavailable);
     return;
   }
-  if (data.type === 'ready') {
-    loading = false;
-    run.offset = data.offset;
-    paint();
-    return schedule();
+  if (!response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
+    throw new Error('Unexpected response format');
   }
-  if (data.type === 'frame') {
-    waiting = false;
-    run.frames.push(data.frame);
-    if (autoFollow) show(run.frames.length);
-    else paint();
-    schedule();
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  try {
+    while (!signal.aborted) {
+      const {value, done} = await reader.read();
+      if (signal.aborted || done) break;
+      buffer += decoder.decode(value, {stream: true});
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line) continue;
+        const data = JSON.parse(line);
+        if (data.type === 'error') {
+          interrupt(failures[data.code] || failures.unavailable);
+          return;
+        }
+        if (data.type === 'ready') run.offset = data.offset;
+        if (data.type !== 'frame') continue;
+        run.frames.push(data.frame);
+        if (finished()) controller = null;
+        if (!step) emptyPanel();
+        schedule();
+        if (finished()) return;
+      }
+    }
+    if (!signal.aborted && !finished()) interrupt(failures.unavailable);
+  } finally {
+    reader.releaseLock();
   }
 }
 
-function generate(e) {
+async function generate(e) {
   e.preventDefault();
-  if (live()) {
-    stopWorker();
-    run.mode = 'stopped';
-    write('announce', 'Generation stopped.');
-    paint();
-    return;
-  }
-  if (!prompt.value.trim()) return;
+  if (live()) return interrupt();
+  if (filePreview || !prompt.value.trim()) return;
   reset({prompt: prompt.value.trim(), size: Number(length.value), frames: []}, 'live');
-  playing = loading = autoFollow = true;
+  controller = new AbortController();
+  const current = controller;
+  const timeout = setTimeout(() => {
+    if (controller === current) interrupt(failures.timeout);
+  }, 105000);
+  playing = true;
   show(0);
   try {
-    if (!worker) {
-      worker = new Worker(new URL('./diffusion-worker.mjs', import.meta.url), {type: 'module'});
-      worker.onmessage = receive;
-      worker.onerror = () => failed(loading ? 'loading' : 'inference');
-    }
-    worker.postMessage({type: 'start', prompt: run.prompt, size: run.size});
-  } catch { failed('loading'); }
+    await streamFrames(current.signal);
+  } catch {
+    if (controller === current) interrupt(failures.offline);
+  } finally {
+    clearTimeout(timeout);
+  }
 }
+
+window.addEventListener('pagehide', () => { if (live()) interrupt(); });
 
 function controls() {
   const active = live();
@@ -155,17 +187,17 @@ function controls() {
   write('example', run.mode === 'example' ? 'New prompt' : 'Example');
   $('example').hidden = active;
   prompt.readOnly = length.disabled = $('example').disabled = active;
-  $('generate').disabled = !prompt.value.trim();
+  $('generate').disabled = filePreview || !prompt.value.trim();
   write('generate-label', active ? 'Stop' : failure ? 'Retry' : 'Generate');
   $('generate-icon').setAttribute('d', active ? 'M5 5h14v14H5Z' : arrowPath);
-  write('download', failure ? 'Generation failed. Retry or play the example.' :
-    worker && !loading ? 'Model ready · Your prompt stays in this browser' : initialNote);
-  $('play').disabled = !canPlay || loading;
+  write('privacy', failure || (active ? (last ? `Receiving step ${last} from Cloud Run · Pause freezes playback` :
+    'Waiting for Cloud Run to send the first step…') : initialNote));
+  $('play').disabled = !canPlay || !last;
   $('play-icon').setAttribute('d', playing ? pausePath : playPath);
   write('play-label', playing ? 'Pause' : preview ? 'Play from noise' :
     step === last && last && !active ? 'Replay' : 'Play');
   $('back').disabled = !step;
-  $('forward').disabled = step === last && (!active || busy());
+  $('forward').disabled = step >= last;
   range.max = active ? run.size / 2 : last || run.size / 2;
   range.value = step;
   range.disabled = !last;
@@ -174,9 +206,9 @@ function controls() {
   const total = Number(range.max);
   range.setAttribute('aria-valuetext', `Step ${step} of ${total}`);
   write('fraction', `Step ${step} / ${total}`);
-  const status = failure ? 'Run failed' : loading ? 'Loading model' :
+  const status = failure ? 'Run interrupted' : active && !last ? 'Starting model' :
     run.mode === 'example' ? 'Recorded example' : run.mode === 'draft' ? 'Ready to generate' :
-    run.mode === 'stopped' ? 'Stopped' : active ? (playing || waiting ? 'Generating' : 'Paused') : 'Your run';
+    run.mode === 'stopped' ? 'Stopped' : active ? (playing ? 'Generating' : 'Paused') : 'Your run';
   write('state', status);
   $('state').toggleAttribute('data-active', run.mode === 'live' && !failure);
 }
@@ -184,14 +216,15 @@ function controls() {
 function emptyPanel() {
   $('predictions').hidden = true;
   $('empty-results').hidden = false;
+  const loading = live() && !run.frames.length;
   $('load-progress').hidden = !loading;
-  $('load-progress').value = progress;
   const heading = failure ? 'Could not run the model' :
-    loading ? (progress === 100 ? 'Preparing model…' : progress ? `Loading weights · ${progress}%` : 'Loading model…') :
+    loading ? 'Waiting for predictions…' :
     run.mode === 'stopped' ? 'Generation stopped' : 'All positions masked';
   write('empty-heading', heading);
   write('empty-description', failure || (loading ?
-    'First use downloads the model. Your browser may cache it for future runs.' :
+    'The server may need a moment to load the model. Each step will appear here as it arrives.' :
+    filePreview && run.mode === 'draft' ? 'This file includes a recorded run. Choose Example to play it.' :
     run.mode === 'draft' || !run.frames.length && !live() ?
     'Press Generate to run your prompt, or Example to replay a recorded response.' :
     'The prompt stays fixed. The first pass will score every gap in the first 16 positions.'));
@@ -339,7 +372,7 @@ length.onchange = edit;
 prompt.onkeydown = e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
-    if (!live()) $('composer').requestSubmit();
+    if (!live() && !filePreview) $('composer').requestSubmit();
   }
 };
 $('play').onclick = () => playing ? pause() : play();

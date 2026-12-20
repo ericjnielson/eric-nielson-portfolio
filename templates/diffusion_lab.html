@@ -4,8 +4,8 @@
 {% block scripts %}
   <meta name="description" content="Watch a masked diffusion language model generate an answer to your prompt. Inspect the real token probabilities and math at every step.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%23b29aff' fill='none' stroke-width='3' d='M11 6H6v20h5M21 6h5v20h-5M12 16h8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=3) }}">
-  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=3) }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=4) }}">
+  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=4) }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -23,13 +23,13 @@
   <noscript>Enable JavaScript to run the lab and inspect the example.</noscript>
   <div class="experiment">
     <section class="panel simulator" aria-label="Generate a response">
-      <form id="composer">
+      <form id="composer" action="{{ url_for('diffusion_generate') }}" method="post">
         <div class="tools">
           <label class="entry">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
             <textarea rows="1" id="prompt" aria-label="Your prompt" placeholder="Ask a short question…" autocomplete="off" maxlength="240" required></textarea>
           </label>
-          <button id="generate" type="submit" class="accent" aria-describedby="download">
+          <button id="generate" type="submit" class="accent" aria-describedby="privacy">
             <span id="generate-label">Generate</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path id="generate-icon" d="M4 12h16m-7-7 7 7-7 7"/></svg>
           </button>
@@ -38,7 +38,7 @@
           <label><span class="visually-hidden">Maximum response length</span>
             <select id="size"><option value="16">16 tokens</option><option value="32" selected>32 tokens</option><option value="64">64 tokens</option></select>
           </label>
-          <p id="download">Runs in your browser · First model download ≈ 430 MB</p>
+          <p id="privacy">Generate sends your prompt to Cloud Run. Avoid sensitive details.</p>
         </div>
       </form>
       <div class="stage">
@@ -74,7 +74,7 @@
       <div id="empty-results" hidden>
         <div class="prompt-icon" aria-hidden="true">[ ? ]</div>
         <h3 id="empty-heading"></h3>
-        <progress id="load-progress" max="100" aria-label="Model download" hidden></progress>
+        <progress id="load-progress" aria-label="Waiting for the first model step" hidden></progress>
         <p id="empty-description"></p>
       </div>
       <div id="predictions">
@@ -141,13 +141,14 @@
   <h3>1. Start with noise</h3>
   <p>During training, a masked diffusion model learns to predict hidden parts of answers. A token can be a word, part of a word, punctuation or a formatting instruction. Every answer position starts as a mask here. Your prompt stays visible throughout.</p>
   <h3>2. Predict across the answer</h3>
-  <p>Press <strong>Play from noise</strong> to replay the recorded run. Use <strong>Example</strong> to return to it after editing the prompt. Watch how “The □ is □” becomes “The sky is blue.” The model sees context on both sides of each gap. It gives every possible token a score, which softmax turns into a probability.</p>
+  <p>Press <strong>Play from noise</strong> to replay the recorded run. Use <strong>Example</strong> to return to it after editing the prompt. Watch how “A □ □ is” becomes “A quiet forest is a place” over three steps. The model sees context on both sides of each gap. It gives every possible token a score, which softmax turns into a probability.</p>
   <h3>3. Keep two guesses and repeat</h3>
   <p>We work in blocks of 16 positions. At each step, we keep the most confident prediction and the strongest one at least two positions away, when possible. That gives neighboring tokens a chance to use each other as context on the next step. The model scores the remaining gaps again.</p>
-  <p>Pause and select a colored bar to inspect that position. White marks jump to the step when the token was chosen. A number like <strong>+16</strong> counts the masks in the next block. Drag the slider back to see the masks return. This rewinds a run while keeping the prompt fixed.</p>
+  <p>Pause and select a colored bar to inspect that position. White marks jump to the step when the token was chosen. A number like <strong>+16</strong> counts masks in later blocks. Drag the slider back to see the masks return. This rewinds a run while keeping the prompt fixed.</p>
   <h3>Try your own prompt</h3>
-  <p><strong>Generate</strong> loads the model from Hugging Face and the runtime from jsDelivr. Inference runs on your device. A desktop browser with several GB of free memory works best. The browser may cache the files.</p>
+  <p><strong>Generate</strong> sends the prompt and answer length to the portfolio’s Cloud Run service. The model stays on the server. Your browser receives the decisions and scores for each step. Avoid sharing sensitive information.</p>
+  <p><strong>Pause</strong> freezes playback while new steps continue to arrive. <strong>Stop</strong> closes the stream. Replaying steps uses the results already in your browser.</p>
   <p>This small model can repeat itself, give wrong answers or run out of space. A higher probability means the model prefers a token. It does not measure factual accuracy. The same prompt and length usually give the same answer because we always take the top guess.</p>
-  <p>The token map includes formatting such as <strong>PAD</strong> for unused space and <strong>[/Answer]</strong> to mark the end. The final answer hides these markers.</p>
+  <p>The token map includes formatting such as <strong>PAD</strong> for unused space and <strong>[/Answer]</strong> to mark the end. The final answer hides these markers. Once the text through an end marker is complete, any remaining positions stay unused.</p>
 </dialog>
 {% endblock %}

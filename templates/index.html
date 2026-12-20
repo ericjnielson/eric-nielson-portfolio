@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <title>Eric Nielson | Product Leadership</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='homepage/homepage.css') }}">
+  {% set motion_version = 'spiral-3' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='homepage/homepage.css', v=motion_version) }}">
 </head>
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +28,7 @@
 
   <main id="main" tabindex="-1">
     <section class="convergence" data-convergence aria-labelledby="hero-title">
-      <div id="story-work" class="convergence-anchor convergence-start" tabindex="-1" aria-label="Product chapter"></div>
+      <div id="story-work" class="convergence-anchor convergence-start" tabindex="-1" aria-label="First achievement"></div>
       <div id="convergence-complete" class="convergence-anchor" tabindex="-1" aria-label="Full profile"></div>
       <div class="convergence-stage" data-convergence-stage>
         <canvas class="convergence-canvas" data-convergence-canvas aria-hidden="true"></canvas>
@@ -35,7 +36,7 @@
           <h1 class="hero-title" id="hero-title"><span>Build products.</span> <span>Grow teams.</span></h1>
           <p class="role">Eric Nielson · Senior Manager, Product Management at Komodo Health</p>
           <div class="convergence-hint" data-convergence-hint>
-            <a href="#story-work">Start with Product <span class="arrow" aria-hidden="true">↓</span></a>
+            <a href="#story-work">Start at the beginning <span class="arrow" aria-hidden="true">↓</span></a>
             <a href="#convergence-complete" data-convergence-skip>See the full profile</a>
           </div>
         </div>
@@ -93,7 +94,7 @@
       </div>
     </div>
   </footer>
-  <script src="{{ url_for('static', filename='homepage/convergence-sequence-lines.js') }}"></script>
-  <script src="{{ url_for('static', filename='homepage/convergence-sequence.js') }}"></script>
+  <script src="{{ url_for('static', filename='homepage/convergence-sequence-lines.js', v=motion_version) }}"></script>
+  <script src="{{ url_for('static', filename='homepage/convergence-sequence.js', v=motion_version) }}"></script>
 </body>
 </html>

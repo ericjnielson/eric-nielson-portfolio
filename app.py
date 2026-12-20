@@ -1,5 +1,6 @@
 import eventlet
 eventlet.monkey_patch()
+from eventlet import tpool
 
 # Standard library imports
 import os
@@ -24,6 +25,7 @@ from teaching_assistant import ProjectManagementTA
 from forecasting import RevenueForecast
 from models.predictor import predict_score, get_games_df, get_model_metrics
 from feedback_roadmap_routes import register_feedback_roadmap_routes
+from diffusion_routes import register_diffusion_routes
 
 def is_port_in_use(port):
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -76,12 +78,13 @@ class PortfolioApp:
         # Register routes
         self.register_routes()
         register_feedback_roadmap_routes(self.app)
+        register_diffusion_routes(self.app, execute=tpool.execute)
         self.register_socketio_handlers()
 
     def setup_cors(self):
         """Configure CORS for the application"""
         CORS(self.app, resources={
-            r"^/(?!feedback-to-roadmap(?:/|$)).*$": {
+            r"^/(?!(?:feedback-to-roadmap|diffusion-lab)(?:/|$)).*$": {
                 "origins": "*",
                 "allow_headers": "*",
                 "expose_headers": "*",
@@ -600,7 +603,9 @@ if __name__ == "__main__":
         print(f"✅ Starting server on http://{args.host}:{args.port}")
         socketio.run(
             app,
-            debug=True,
+            debug=False,
+            use_reloader=False,
+            minimum_chunk_size=1,  # Flush each denoising step, including short final frames.
             host=args.host,
             port=args.port,
             allow_unsafe_werkzeug=True

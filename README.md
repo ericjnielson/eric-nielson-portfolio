@@ -8,7 +8,7 @@ This README is designed as a quick, high-signal briefing for talent partners ass
 - **Operational range:** Air Force Major and adjunct MBA professor with a track record leading cross-functional teams through ambiguity, transformation, and high-stakes launches.
 - **Builder mindset:** Ship AI-enabled workflows, experimentation frameworks, and data-rich storytelling that connect strategy to measurable outcomes.
 
-> 🧭 Want the full context? Explore the live portfolio experience at [idx-test2-3592241-4xeemoth6q-ul.a.run.app](https://idx-test2-3592241-4xeemoth6q-ul.a.run.app/).
+> 🧭 Want the full context? Explore the live portfolio experience at [eniel-portfolio.com](https://eniel-portfolio.com/).
 
 ## What to Review First
 | Focus Area | Link | Why It Resonates |
@@ -17,7 +17,7 @@ This README is designed as a quick, high-signal briefing for talent partners ass
 | Voice of the Customer | [VOC Program](templates/voc.html) | Demonstrates a closed-loop signal pipeline prioritizing 50+ roadmap enhancements across GTM, product, and support. |
 | High-Stakes GTM | [Amazon Prime Events](templates/Peas.html) | Details the experimentation, automation, and crisis playbooks that protected Prime Day revenue globally. |
 | Applied AI & Forecasting | [CFB Prediction Model](templates/cfbpredictions.html) & [Feature ROI Forecasting](templates/forecasting.html) | Highlights model design, explainability, and executive storytelling for investment decisions. |
-| AI education | [Text Diffusion Lab](docs/DIFFUSION_LAB.md) | Generate an answer from masks with Liquid AI’s 350M diffusion model and inspect the probabilities at each step. |
+| AI education | [Text Diffusion Lab](docs/DIFFUSION_LAB.md) | Stream a server-generated answer from Liquid AI’s 350M diffusion model and inspect the probabilities at each step. |
 | Coaching & Scale | [MBA Teaching Assistant](templates/teaching_assistant.html) & [Teaching Feedback](templates/teaching_feedback.html) | Shows how I build psychological safety and feedback loops to up-level talent. |
 
 ## What I Bring to a Product Org

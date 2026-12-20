@@ -1,54 +1,53 @@
 # Text Diffusion Lab
 
-The portfolio links to `/diffusion-lab`. Enter a prompt and choose **Generate**. The prompt remains fixed and every answer position begins as a mask. Pause, move one step at a time, or use the slider to review earlier passes. Select a position in the strip under the answer to inspect its scores.
+Visit `/diffusion-lab` and select **Play from noise** for a recorded run. For live inference, enter a short question and select **Generate**. The browser sends the prompt and response length to the portfolio and receives the model’s decisions as a stream. The model stays on Cloud Run.
 
-**Play from noise** replays an actual recorded run. This path works without the model download. Editing the prompt or length clears that example. A failed live run reports an error and offers a retry.
+## What happens on each step
 
-## A real run
+The recorded example uses “Describe a quiet forest in one sentence.” Here are the first eleven positions of its 32-token answer.
 
-The recorded prompt is “Why is the sky blue? Answer in one sentence.” The first few positions changed as follows.
-
-| Pass | Beginning of the response | New positions | Masks left |
+| Pass | Beginning of the answer | New positions | Masks left |
 | --- | --- | --- | --- |
 | 0 | □ □ □ □ □ □ □ □ □ □ □ | None | 32 |
-| 1 | The □ is □ □ □ □ □ □ □ □ | 1, 3 | 30 |
-| 2 | The sky is blue □ □ □ □ □ □ □ | 2, 4 | 28 |
-| 3 | The sky is blue because □ □ □ □ □ the | 5, 11 | 26 |
-| 4 | The sky is blue because sunlight □ □ scattered □ the | 6, 9 | 24 |
+| 1 | A □ □ is □ □ □ □ □ □ □ | 1, 4 | 30 |
+| 2 | A □ forest is a □ □ □ □ □ □ | 3, 5 | 28 |
+| 3 | A quiet forest is a place □ □ □ □ □ | 2, 6 | 26 |
+| 4 | A quiet forest is a place where □ □ □ peace | 7, 11 | 24 |
 
-At position 6 the leading prediction changed from “to” on pass 3 to “sunlight” on pass 4. The new context changed the scores. The model can use context to the left and right of a mask.
+1. The server wraps the prompt in the model’s question and answer template. It leaves the prompt intact and appends 16, 32 or 64 masks. A token can be a word, part of a word, punctuation or formatting.
+2. Each pass reads both sides of every gap. The sampler examines the remaining masks in the first unfinished block of 16. It drops mask ID 16 and untrained rows above ID 64,401. This leaves 64,401 possible tokens, including padding.
+3. For each position, let `m = max(z)` for its allowed raw scores. Compute `Z = Σⱼ exp(zⱼ − m)`, then `pᵢ = exp(zᵢ − m) / Z`. For the leading token the numerator is 1. In pass 4, position 7, the model gives “where” a probability of `1 / 2.08477 ≈ 48.0%`. The denominator includes all allowed tokens. The interface displays the five leaders and combines the rest.
+4. Keep the highest-confidence token and the best token at least two positions away. If only adjacent positions remain, keep both. These two decisions use the same forward pass. We chose a fixed pair schedule for the lab based on the [ONNX export’s block sampler](https://github.com/kucukkanat/lfm-encoders). Recompute the remaining predictions using the new context.
+5. Stop when the entire prefix through an end marker is known or the answer reaches capacity. Positions after the end can remain masked. The final answer hides padding and end markers. The token strip preserves the decisions, including formatting.
 
-## Model and math
+Pause freezes the current view while the remaining steps arrive. Rewind, select a token, or expand the softmax calculation to inspect any received step. Stop closes the client stream. A pass already in progress can finish before the server detects a disconnect. The model can repeat itself, end early or give incorrect answers. Confidence describes token preference.
 
-The worker loads [Liquid AI’s instruction-tuned masked diffusion model](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion) through [q8 ONNX export by kucukkanat](https://huggingface.co/kucukkanat/LFM2.5-Encoder-350M-Diffusion-ONNX/tree/ef1849c795f2187d2c456d0741a3c00e619fd3f1). See the [LFM Open License](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion/blob/main/LICENSE). The repository contains the sampler, display code and a small recorded trace. The weights stay on Hugging Face.
+## Deployment and resource use
 
-1. The tokenizer wraps the user text in the checkpoint’s question and answer template. The worker appends 16, 32 or 64 copies of mask ID 16. This initial uncertainty is the discrete noise. Choosing the same prompt and length is usually deterministic.
-2. A bidirectional forward pass covers the full prompt and answer. The sampler considers open positions in the first unfinished block of 16. At each one it excludes the mask and the untrained alignment rows above ID 64,401. The other 64,401 IDs include punctuation, formatting and padding.
-3. For one position let `m = max(z)`, where `z` is its vector of allowed logits. Compute `Z = Σⱼ exp(zⱼ − m)`, then `pᵢ = exp(zᵢ − m) / Z`. The largest weight is 1, so the top token has probability `1 / Z`. For “sunlight” at step 4, `Z ≈ 2.42931`, giving about 41.2%. The five displayed probabilities and the remainder use the full denominator.
-4. Rank positions by their best token probability. Keep the winner and the best nonadjacent position, falling back to a neighbor when necessary. Both guesses use the same model pass. The fixed pair schedule is a teaching choice inspired by the [export’s block sampler](https://github.com/kucukkanat/lfm-encoders). It makes each pass comparable and can yield different text from the upstream defaults.
-5. Recompute scores using the new tokens. The displayed noise fraction is the number of masks divided by the original response capacity. Once a block is complete, stop if the decoded prefix contains an end marker. The final answer hides padding and text from the first end marker onward. The map preserves those decisions. Later unused slots remain masked.
+Both Flask entry points register `POST /diffusion-lab/generate`. The existing [Cloud Build trigger](DEPLOYMENT.md) handles pushes to `main`. The root Dockerfile packages the model for Cloud Run. The GitHub Actions workflow is a manual fallback. This feature uses the existing CPU service. It requires no additional inference credentials or GPU.
 
-The browser records every scored position’s five leading candidates, raw scores, softmax denominator and the positions selected at each step. Rewinding shows earlier states of that run. Confidence measures the model’s preference for a token. A confident answer can still be wrong. Short answers may repeat words, contain mistakes or end abruptly at the length limit.
+- A separate build stage runs `scripts/fetch_diffusion_model.py`. It downloads the [q8 ONNX checkpoint](https://huggingface.co/kucukkanat/LFM2.5-Encoder-350M-Diffusion-ONNX/tree/ef1849c795f2187d2c456d0741a3c00e619fd3f1), tokenizer and [LFM Open License](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion/blob/main/LICENSE) for [Liquid AI’s instruction-tuned model](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion). It checks the pinned file sizes and SHA-256 digests and installs about 429 MB under `/opt/diffusion-model`, outside the web root. Keep these assets out of Git. The build needs access to Hugging Face and its file delivery hosts. The running service reads the packaged files.
+- The final image runs `python -m scripts.check_diffusion_model` during the build. On a new service instance the first live request initializes one cached ONNX Runtime CPU session. The first visitor may see a startup delay. Eventlet runs each pass in its native thread pool and flushes each message. Other portfolio routes remain available.
+- A request contains JSON such as `{"prompt":"Name a planet.","size":16}`. The response uses newline-delimited JSON with `starting`, `ready`, then `frame` messages. The last frame includes `answer`. A stream error has type `error`. For each scored position the server sends five token IDs, strings, logits, probabilities and a softmax denominator. The wire format counts slots from zero. The interface counts from one.
+- The handler accepts at most 4 KiB of JSON, 240 prompt characters, 160 input tokens including the template, and 64 answer slots. It checks a 90-second time budget between passes. Each process allows one active run and 12 starts per rolling minute. A busy instance returns HTTP 429 and a retry interval. These per-instance limits do not cap total spend across instances. Monitor CPU, memory, latency and billing in Cloud Run.
+- Live prompts go to the server. The application keeps the prompt in request memory, omits prompt text from its own logs and sets `Cache-Control: no-store` on the stream. Avoid sensitive inputs. The recorded example works without submitting anything. The approved cross-origin browser client is `https://ericjnielson.github.io`. CORS is a browser control. The endpoint is public.
 
-## Deployment
+## Verification and static export
 
-Both Flask entry points render the same Jinja template. The existing GitHub workflow deploys the portfolio to Cloud Run on pushes to `main`. No new Python inference dependency, API key, GPU service or model file in the Docker image is needed for this lab.
-
-For a static host such as GitHub Pages, build a standalone page from the repository root in an environment with Python 3 and Jinja2.
-
-```sh
-python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html
-```
-
-Publish the resulting directory under the desired project path. The single HTML file embeds the example, UI, fonts, worker and sampler. Navigation points back to the portfolio. This build command has no deployment side effects.
-
-Live inference uses Transformers.js 4.3.2 and ONNX Runtime Web in a single-threaded WebAssembly worker. The browser fetches runtime files from jsDelivr and the tokenizer and model from Hugging Face when **Generate** is pressed. The model file is 423,745,989 bytes. Budget about 430 MB for the model and tokenizer plus runtime assets. Browsers may cache files. A desktop browser with several GB of available memory is recommended. The prompt is passed to the worker on the visitor’s device. The lab does not send it to an inference API. A restrictive content security policy must permit these downloads, workers and WebAssembly. The single-file export also uses inline, blob and data resources.
-
-## Verification
+From the repository root in a Python 3.11+ environment with the project dependencies installed, run the test suite. The unit tests work without the weights.
 
 ```sh
-node --test tests/diffusion-*.test.mjs
 python3 -m unittest discover -s tests
 ```
 
-For a browser smoke test, replay the example with the network disabled. Check the numbers in the table above and inspect the softmax breakdown. With networking enabled, generate a different response, pause after one step, advance and rewind. Stop an active pass and verify no additional tokens appear. A short prompt such as “What is the capital of France?” can end before the selected response capacity.
+To test the real model outside Docker, choose a directory outside the repository and run the following commands. The first fetch requires about 429 MB.
+
+```sh
+export DIFFUSION_MODEL_DIR="$(mktemp -d)"
+python3 scripts/fetch_diffusion_model.py "$DIFFUSION_MODEL_DIR"
+python3 -m scripts.check_diffusion_model
+```
+
+Run the portfolio with the same environment variable. Press **Generate** on a new prompt and confirm that the browser receives incremental frames from one POST. Check a slot, pause, rewind, stop, then retry. Compare the network panel with the recorded example, which requires no POST. To deliberately replace the example, run `python3 scripts/record_diffusion_example.py` and review the new answer and numerical examples. Different CPU kernels can change close predictions.
+
+For a GitHub Pages project, run `python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html`. The single file includes the UI, fonts and recording. Hosting it on the approved Pages origin enables **Generate** after the Cloud Run endpoint is deployed. Opening the file directly provides recorded playback only.

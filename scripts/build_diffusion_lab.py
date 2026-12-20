@@ -2,7 +2,6 @@
 
 import argparse
 import base64
-import json
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -20,6 +19,8 @@ def data_url(filename, media_type):
 
 def url_for(endpoint, *, filename=None, _anchor=None, v=None):
     # The portfolio navigation still points home when this file lives on another host.
+    if endpoint == "diffusion_generate":
+        return PORTFOLIO + "/diffusion-lab/generate"
     if endpoint == "static":
         if filename == "portfolio-assets/headshot.webp":
             return data_url(filename, "image/webp")
@@ -35,16 +36,9 @@ def replace_once(source, original, replacement):
 
 
 def inline_module():
-    # Data URLs keep each dependency in its own module scope even on file://.
-    worker = (STATIC / "diffusion-worker.mjs").read_text(encoding="utf-8")
-    worker = replace_once(worker, "./diffusion-core.mjs", data_url("diffusion-core.mjs", "text/javascript"))
+    # Inline the real recorded trace so replay works without a network.
     main = (STATIC / "diffusion-lab.mjs").read_text(encoding="utf-8")
-    main = replace_once(main, "./diffusion-example.mjs", data_url("diffusion-example.mjs", "text/javascript"))
-    main = replace_once(main, "new URL('./diffusion-worker.mjs', import.meta.url)", "diffusionWorkerUrl")
-    script = (
-        f"const diffusionWorkerUrl = URL.createObjectURL(new Blob([{json.dumps(worker)}], "
-        "{ type: 'text/javascript' }));\n" + main
-    )
+    script = replace_once(main, "./diffusion-example.mjs", data_url("diffusion-example.mjs", "text/javascript"))
     return script.replace("</", r"<\/")
 
 
