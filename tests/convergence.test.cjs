@@ -29,6 +29,57 @@ const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 const quarter = Math.PI / 2;
 const tracks = ['education', 'work', 'leadership', 'teaching'];
 
+test('each line carries only its own milestones in chronological order', () => {
+  const categories = { education: 'Education', work: 'Product', leadership: 'Leadership', teaching: 'Teaching' };
+  const order = { work: [3, 4, 1, 2], leadership: [3, 4, 1, 2], education: [3, 2, 1], teaching: [3, 2, 1] };
+  const groups = Object.entries(order).map(([track, milestones]) => ({
+    dataset: { sequenceTrack: track, sequenceCategory: categories[track] },
+    querySelectorAll(selector) {
+      assert.equal(selector, '[data-sequence-evidence]');
+      return milestones.map(n => ({ dataset: {
+        beatOrder: String(n), beatPeriod: `202${n}`, beatLabel: `${track} ${n}`,
+        beatTitle: `Title ${track} ${n}`, beatDetail: `Detail ${n}`,
+      } }));
+    },
+  }));
+
+  let top = 0, scroll, frame, drawing;
+  const elements = {};
+  const select = selector => elements[selector] ??= {
+    querySelector: select, dataset: {}, toggleAttribute() {}, style: { setProperty() {} },
+    classList: { add() {}, toggle() {} }, offsetHeight: 800,
+    getBoundingClientRect: () => ({ left: 0, top, width: 800, height: 800 }),
+  };
+  const section = select('[data-convergence]');
+  section.offsetHeight += 1000;
+  const script = require.resolve('../static/homepage/convergence-sequence.js');
+  runInNewContext(readFileSync(script, 'utf8'), {
+    document: { querySelector: select, querySelectorAll: selector => selector === '[data-sequence-track]' ? groups : [] },
+    window: {
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      addEventListener(type, listener) { if (type === 'scroll') scroll = listener; },
+      requestAnimationFrame(callback) { frame = callback; return 1; },
+      createConvergenceDrawing: () => ({ resize() {}, draw(scene) { drawing = scene; } }),
+    },
+  });
+
+  // Sample the midpoint of each milestone between 8% and 86% of the scroll.
+  let index = 0;
+  for (const [chapter, track] of tracks.entries()) {
+    for (let n = 1; n <= order[track].length; n++) {
+      top = -(80 + 780 * (index++ + 0.5) / 14);
+      scroll();
+      frame();
+      assert.equal(drawing.activeTrack, track);
+      assert.deepEqual(Array.from(drawing.completedTracks), tracks.slice(0, chapter));
+      assert.equal(select('[data-convergence-chapter]').dataset.chapterTrack, track);
+      assert.equal(select('[data-chapter-kicker]').textContent, `${categories[track]} · 202${n}`);
+      assert.equal(select('[data-chapter-title]').textContent, `Title ${track} ${n}`);
+      assert.equal(select('[data-marker-label-text]').textContent, `${track} ${n}`);
+    }
+  }
+});
+
 for (const [width, viewportHeight] of [[390, 844], [1440, 900]]) {
   const height = viewportHeight - (width <= 620 ? 62 : 65);
   const centerX = width / 2;

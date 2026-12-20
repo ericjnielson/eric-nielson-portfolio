@@ -5,7 +5,8 @@
 
   // Each angle is the start of the strand's final quarter, in screen coordinates.
   const strands = [
-    { id: 'education', angle: Math.PI, tint: '152, 190, 255' },
+    // The opening strand starts above the intro headline and lands at the upper left.
+    { id: 'education', angle: Math.PI, entry: quarter, tint: '152, 190, 255' },
     { id: 'work', angle: Math.PI + quarter, tint: '207, 179, 255' },
     { id: 'leadership', angle: turn, tint: '139, 222, 208' },
     { id: 'teaching', angle: turn + quarter, tint: '247, 201, 151' },
@@ -23,7 +24,7 @@
   // so the last quarter follows the circle without a corner at the join.
   function strandPoint(geometry, strand, offset) {
     const { centerX, centerY, radius, outerX, outerY } = geometry;
-    const remaining = clamp(1 - offset / turn) ** 2;
+    const remaining = clamp((turn - offset) / (turn - (strand.entry ?? 0))) ** 2;
     const angle = strand.angle + offset;
     return {
       x: centerX + mix(radius, outerX, remaining) * Math.cos(angle),
@@ -91,11 +92,11 @@
       return point;
     }
 
-    function positions(progress) {
+    function positions({ entry = 0 }, progress) {
       // The marker drifts to the midpoint independently of the tip's speed.
       const travel = ease(progress);
       const openingArc = 0.5;
-      const tip = mix(openingArc, turn + quarter, travel);
+      const tip = mix(entry + openingArc, turn + quarter, travel);
       const tail = tip - mix(openingArc, quarter, ease(travel / 0.45));
       const settle = ease((travel - 0.35) / 0.6);
       return { tail, tip, settle, marker: tip - settle * quarter / 2 };
@@ -103,11 +104,11 @@
 
     function markerAt(track, progress) {
       const strand = strands.find(({ id }) => id === track);
-      return strandPoint(geometry, strand, positions(progress).marker);
+      return strandPoint(geometry, strand, positions(strand, progress).marker);
     }
 
     function drawActive(strand, progress) {
-      const { tail, tip, marker, settle } = positions(progress);
+      const { tail, tip, marker, settle } = positions(strand, progress);
       const source = strandPoint(geometry, strand, tail);
       const terminal = strandPoint(geometry, strand, tip);
       context.save();

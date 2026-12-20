@@ -16,29 +16,25 @@
   if (!stage || !canvas || !orbit || !proof || !chapterPanel || !markerLabel || !markerText) return;
   if (typeof window.createConvergenceDrawing !== 'function') return;
 
-  // The cards below the animation stay grouped by topic. Only the scroll
-  // sequence follows the résumé, including roles that overlap in time.
+  // Keep one topic per strand. The cards below the animation have their own layout.
+  const sequence = ['education', 'work', 'leadership', 'teaching'];
   const groups = Array.from(document.querySelectorAll('[data-sequence-track]'));
-  const tracks = groups.map(group => group.dataset.sequenceTrack);
-  const milestones = groups.flatMap(group =>
-    Array.from(group.querySelectorAll('[data-sequence-evidence]'), ({ dataset }) => ({
+  const chapters = sequence.map(track => {
+    const group = groups.find(element => element.dataset.sequenceTrack === track);
+    if (!group) return null;
+    const beats = Array.from(group.querySelectorAll('[data-sequence-evidence]'), ({ dataset }) => ({
       order: Number(dataset.beatOrder),
       period: dataset.beatPeriod,
-      category: group.dataset.sequenceCategory,
       label: dataset.beatLabel,
       title: dataset.beatTitle,
       detail: dataset.beatDetail,
-    }))
-  ).filter(({ label, title, detail }) => label && title && detail)
-    .sort((a, b) => a.order - b.order);
-  if (!milestones.length) return;
+    })).filter(({ label, title, detail }) => label && title && detail)
+      .sort((a, b) => a.order - b.order);
+    return { track, category: group.dataset.sequenceCategory, beats };
+  }).filter(chapter => chapter?.beats.length);
+  if (!chapters.length) return;
 
-  // Spread the story evenly over the four arcs. A change in subject should
-  // never interrupt a line halfway through its path.
-  const chapters = tracks.map((track, index) => ({
-    track,
-    beats: milestones.splice(0, Math.ceil(milestones.length / (tracks.length - index))),
-  }));
+  const tracks = chapters.map(({ track }) => track);
   const completedBefore = tracks.map((_, index) => tracks.slice(0, index));
   const beats = chapters.flatMap((chapter, chapterIndex) => chapter.beats.map((beat, beatIndex) => ({
     chapter, chapterIndex, beat, beatIndex,
@@ -82,7 +78,7 @@
       delete chapterPanel.dataset.chapterTrack;
       delete stage.dataset.activeTrack;
     }
-    if (chapterKicker) chapterKicker.textContent = beat ? `${beat.category} · ${beat.period}` : '';
+    if (chapterKicker) chapterKicker.textContent = beat ? `${chapter.category} · ${beat.period}` : '';
     if (chapterTitle) chapterTitle.textContent = beat?.title ?? '';
     if (chapterNote) chapterNote.textContent = beat?.detail ?? '';
     if (chapterAccomplishment) chapterAccomplishment.textContent = beat?.label ?? '';
