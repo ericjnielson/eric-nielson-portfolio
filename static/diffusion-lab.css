@@ -89,7 +89,14 @@ body:has(.guide[open]) { overflow: hidden; }
 #state[data-active]::before { background: var(--highlight, var(--aqua)); }
 
 .settings { display: flex; align-items: center; gap: 20px; margin: 12px 1px 16px; }
-.settings p { margin-left: auto; }
+.server-note { margin-left: auto; font-size: 12px; line-height: 1.5; text-align: right; }
+#warmup-status { color: var(--light); font-weight: 550; }
+#warmup-status::before {
+  content: ""; display: inline-block; margin-right: 6px; vertical-align: .07em;
+  width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+}
+#warmup-status[data-state=ready] { color: var(--aqua); }
+#warmup-status[data-state=fallback] { color: var(--muted); }
 .pacing {
   display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 3px;
   border: 1px solid #343443; border-radius: 10px; background: #101119;
@@ -111,7 +118,7 @@ body:has(.guide[open]) { overflow: hidden; }
   appearance: auto; cursor: pointer; font: 500 14px Inter, sans-serif; color: var(--ink);
   min-height: 44px; padding: 0 10px; background: var(--surface); border-radius: 9px; border: 1px solid #37364b;
 }
-.settings p { font-size: 12px; line-height: 1.4; text-align: right; }
+.server-note p { font-size: inherit; line-height: 1.4; }
 .passage {
   font: 500 clamp(23px, 2.1vw, 29px)/1.42 var(--display); text-align: center;
   letter-spacing: -.042em; white-space: pre-line; text-wrap: balance; overflow-wrap: anywhere;
@@ -255,7 +262,7 @@ body:has(.guide[open]) { overflow: hidden; }
   .entry svg { display: none; }
   .lab .tools select, .lab #generate { min-height: 38px; font-size: 13px; }
   .settings { margin: 8px 0 10px; flex-wrap: wrap; gap: 5px; justify-content: space-between; }
-  .settings p { font-size: 11px; flex-basis: 100%; text-align: left; }
+  .server-note { font-size: 11px; flex-basis: 100%; text-align: left; }
   .pacing { padding: 2px; border-radius: 8px; }
   .pacing button { font-size: 12px; min-height: 30px; }
   .timing { margin: 7px 1px 0; }
@@ -320,6 +327,7 @@ body:has(.guide[open]) { overflow: hidden; }
   .transport button, .transport select, .lab #back, .lab #forward { padding-inline: 3px; font-size: 10px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  #warmup-status[data-state=loading]::before { animation: reveal .8s ease-in-out infinite alternate; }
   .lab:not(.realtime) .passage .new { animation: reveal .25s ease-out; }
   @keyframes reveal { from { opacity: .45; } }
 }

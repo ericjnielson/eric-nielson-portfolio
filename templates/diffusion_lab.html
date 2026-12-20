@@ -4,8 +4,8 @@
 {% block scripts %}
   <meta name="description" content="Compare masked diffusion and autoregressive generation on the same prompt. Step through real model predictions and see the math behind each token.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%23b29aff' fill='none' stroke-width='3' d='M11 6H6v20h5M21 6h5v20h-5M12 16h8'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=6) }}">
-  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=6) }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=7) }}">
+  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=7) }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -21,7 +21,7 @@
     </button>
   </header>
   <noscript>Enable JavaScript to run the lab and inspect the example.</noscript>
-  <form id="composer" action="{{ url_for('diffusion_generate') }}" method="post">
+  <form id="composer" action="{{ url_for('diffusion_generate') }}" data-warmup="{{ url_for('diffusion_warmup') }}" method="post">
     <div class="tools">
       <label class="entry">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
@@ -47,7 +47,10 @@
           Real time
         </button>
       </div>
-      <p id="privacy">Your prompt goes to Cloud Run. Avoid sensitive details.</p>
+      <div class="server-note">
+        <span id="warmup-status" role="status" hidden></span>
+        <p id="privacy">Your prompt goes to Cloud Run. Avoid sensitive details.</p>
+      </div>
     </div>
   </form>
 
@@ -191,6 +194,7 @@
   <p>Colored bars show new choices. Select a filled bar to revisit that choice or a mask in the current block to see alternatives. The token maps include formatting such as <strong>PAD</strong> for padding, <strong>END</strong> for the stop token and <strong>[/Answer]</strong> for the end of a diffusion answer.</p>
   <p>Each model’s probabilities describe token choices within its own vocabulary. Both models can produce confident mistakes, repeat words or reach the token limit mid-sentence.</p>
   <h3>Playback and privacy</h3>
+  <p>Opening the hosted lab starts loading both models on the server. You can type, play the example or submit right away. An early submission may still wait for setup. Only submitting a prompt sends your text.</p>
   <p><strong>Generate</strong> sends your prompt to the portfolio server. Avoid sensitive information. <strong>Pause</strong> freezes playback while the server continues. <strong>Stop</strong> closes the stream. Replaying a run uses the scores already in your browser.</p>
 </dialog>
 {% endblock %}

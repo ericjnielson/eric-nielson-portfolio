@@ -1,6 +1,6 @@
 # Text Diffusion Lab
 
-This branch adds a side-by-side comparison for review. Open `/diffusion-lab` on a server running this branch. Select **Play from start** to replay the recorded example without submitting a prompt. For a new run, choose 16, 32 or 64 tokens per model and press **Generate both**. Turn off **Compare models** and press **Generate** to run diffusion alone.
+Open `/diffusion-lab`. Select **Play from start** to replay the recorded example without submitting a prompt. For a new run, choose 16, 32 or 64 tokens per model and press **Generate both**. Turn off **Compare models** and press **Generate** to run diffusion alone.
 
 ## One prompt, two ways to write
 
@@ -50,6 +50,14 @@ Pause, select a bar under either answer and expand **Show the softmax calculatio
 
 Diffusion scores 64,401 choices after excluding the mask and alignment rows. SmolLM2 scores 49,152. Confidence describes a token choice within one vocabulary. Either model can repeat itself, make factual mistakes or run out of space mid-sentence.
 
+## Loading both models
+
+Opening the hosted lab sends one `POST /diffusion-lab/warmup` with the empty JSON object `{}`. It sends no prompt, generates no text and uses no generation quota. The browser stays interactive while the server opens both cached model sessions. **Models ready** appears when the server returns `{"ready":true}`. Opening the exported file directly skips this request.
+
+Visitors can submit immediately. On the same server process, a prompt shares any setup already underway. If setup fails, the server pauses automatic retries for 30 seconds. Submitting a prompt can still load the models immediately.
+
+Cold visits use Cloud Run CPU even when the visitor only plays the example. There are no periodic requests to keep the server running. A prompt can still wait if setup is incomplete, the instance has shut down or Cloud Run sends it to another instance.
+
 ## Streaming API
 
 Both Flask entry points accept `POST /diffusion-lab/generate` with a JSON body.
@@ -76,7 +84,7 @@ The Dockerfile fetches these pinned CPU checkpoints, verifies file sizes and SHA
 
 The files total about 795 MB including tokenizers and licenses. Keep them outside Git. The image stores them under `/opt/diffusion-model`, outside the web root. Each instance initializes one cached ONNX Runtime session per requested model on first use. Both run on CPU and stay on the server. Eventlet dispatches passes to native threads. The existing [Cloud Build trigger](DEPLOYMENT.md) deploys pushes to `main`. GitHub Actions remains a manual fallback.
 
-Each request permits 4 KiB of JSON, 240 prompt characters, 160 formatted input tokens per model and up to 64 output slots per model. The server checks a shared 90-second budget between passes. Each process allows one active request and 12 starts per rolling minute. HTTP 429 includes a retry interval. These limits apply per instance. Monitor total Cloud Run resources and billing separately.
+Each generation request permits 4 KiB of JSON, 240 prompt characters, 160 formatted input tokens per model and up to 64 output slots per model. The server checks a shared 90-second budget between passes. Each process allows one active generation and 12 starts per rolling minute. HTTP 429 includes a retry interval. These limits apply per instance. Monitor total Cloud Run resources and billing separately.
 
 ## Test and export
 
@@ -95,6 +103,6 @@ python3 scripts/fetch_diffusion_model.py "$DIFFUSION_MODEL_DIR"
 python3 -m scripts.check_diffusion_model
 ```
 
-Verify one POST per comparison, both responses, pause, rewind, stop, retry and diffusion-only mode. To replace the recording deliberately, run `python3 scripts/record_diffusion_example.py` and review the updated examples. CPU kernels can change close predictions.
+Verify one empty warmup POST on page open and one generation POST per submission. Submit both during loading and after **Models ready**. Check both responses, pause, rewind, stop, retry and diffusion-only mode. To replace the recording deliberately, run `python3 scripts/record_diffusion_example.py` and review the updated examples. CPU kernels can change close predictions.
 
 Run `python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html` for a single-file export. Opening it directly supports recorded playback. Generating both answers from GitHub Pages requires the approved origin and a deployed backend supporting timed generation.

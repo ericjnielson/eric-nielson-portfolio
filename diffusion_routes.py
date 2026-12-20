@@ -4,19 +4,27 @@ import json
 import os
 from collections import deque
 from contextlib import ExitStack, closing
+from itertools import chain
 from queue import Empty, Queue
 from threading import Event, Lock, Thread
 from time import monotonic
 
 from flask import Response, request
 
-from autoregressive_model import generate as generate_autoregressive
-from diffusion_model import generate as generate_answer
+from autoregressive_model import generate as generate_autoregressive, load_model as load_autoregressive
+from diffusion_model import generate as generate_answer, load_model as load_diffusion
 
 
 PAGES_ORIGIN = "https://ericjnielson.github.io"
 MAX_SECONDS = 90
 MAX_STARTS_PER_MINUTE = 12
+WARMUP_RETRY_SECONDS = 30
+
+
+def _preload_models():
+    """Populate the same cached CPU sessions used by the two generators."""
+    load_diffusion()
+    load_autoregressive()
 
 
 def _advance(events, expected, deadline, origin):
@@ -137,12 +145,40 @@ def _model_events(prompt, size, models, execute, start, *, timed=False):
 
 def register_diffusion_routes(app, *, generate=generate_answer,
                               autoregressive=generate_autoregressive, execute=None):
-    # One active request per process, including requests that run both models.
+    # One active generation per process, including runs with both models.
     slot = Lock()
     starts = deque()
+    # lru_cache can run the same loader twice on concurrent cache misses.
+    # Guard initialization outside the native worker pool so Eventlet can yield.
+    initializing = Lock()
+    warmed = False
+    retry_after = 0
 
+    def warm_models(headers):
+        nonlocal warmed, retry_after
+        with initializing:
+            if warmed:
+                return {"ready": True}, 200, headers
+            if monotonic() < retry_after:
+                return {"ready": False}, 503, headers
+            try:
+                # Stay inside the warmup request so Cloud Run can allocate CPU
+                # until both sessions are ready. Never generate a dummy answer.
+                if execute:
+                    execute(_preload_models)
+                else:
+                    _preload_models()
+            except Exception as exc:
+                app.logger.warning("Lab warmup failed (%s)", type(exc).__name__)
+                retry_after = monotonic() + WARMUP_RETRY_SECONDS
+                return {"ready": False}, 503, headers
+            warmed = True
+            return {"ready": True}, 200, headers
+
+    @app.route("/diffusion-lab/warmup", methods=["POST", "OPTIONS"],
+               endpoint="diffusion_warmup", defaults={"warmup": True})
     @app.route("/diffusion-lab/generate", methods=["POST", "OPTIONS"])
-    def diffusion_generate():
+    def diffusion_generate(warmup=False):
         origin = request.headers.get("Origin")
         scheme = "https" if os.environ.get("K_SERVICE") else request.scheme
         if origin not in (None, f"{scheme}://{request.host}", PAGES_ORIGIN):
@@ -169,6 +205,10 @@ def register_diffusion_routes(app, *, generate=generate_answer,
             data = None
         if not isinstance(data, dict):
             return {"code": "invalid_input"}, 400, headers
+        if warmup:
+            if data:
+                return {"code": "invalid_input"}, 400, headers
+            return warm_models(headers)
         prompt, size = data.get("prompt"), data.get("size")
         mode = data.get("mode", "diffusion")
         timed = data.get("timed", False)
@@ -189,6 +229,7 @@ def register_diffusion_routes(app, *, generate=generate_answer,
         starts.append(start)
 
         def stream():
+            nonlocal warmed
             # No request context is needed once Flask returns the response. Never log prompts.
             yield b'{"type":"starting"}\n'
             try:
@@ -197,7 +238,13 @@ def register_diffusion_routes(app, *, generate=generate_answer,
                     models["autoregressive"] = autoregressive
                 generate_events = timed_model_events if timed else _model_events
                 with closing(generate_events(prompt.strip(), size, models, execute, start)) as events:
-                    for event in events:
+                    # The first event prepares the sessions and tokenizers.
+                    # Release the lock before yielding or doing any inference.
+                    with initializing:
+                        ready = next(events)
+                        if mode == "compare" and ready["type"] == "ready":
+                            warmed = True
+                    for event in chain((ready,), events):
                         yield (json.dumps(event, separators=(",", ":"), allow_nan=False) + "\n").encode()
             except Exception as exc:
                 app.logger.error("Diffusion run failed (%s)", type(exc).__name__)

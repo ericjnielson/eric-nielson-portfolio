@@ -31,6 +31,35 @@ const live = () => Boolean(controller) && !finished();
 const seconds = ms => (ms / 1000).toFixed(2) + ' s';
 const duration = ms => ms < 1000 ? Math.round(ms) + ' ms' : seconds(ms);
 
+const warmup = $('warmup-status');
+function showWarmup(state) {
+  warmup.hidden = false;
+  warmup.dataset.state = state;
+  warmup.textContent = state === 'ready' ? 'Models ready' :
+    state === 'loading' ? 'Loading both models…' : 'Models load on demand';
+}
+
+async function preloadModels() {
+  if (filePreview) return;
+  showWarmup('loading');
+  // Generation has its own request and abort signal. It can start immediately,
+  // even if this best-effort request is slow or unavailable.
+  const attempt = new AbortController();
+  const timeout = setTimeout(() => attempt.abort(), 60000);
+  try {
+    const response = await fetch($('composer').dataset.warmup, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}',
+      credentials: 'omit', cache: 'no-store', signal: attempt.signal
+    });
+    if (response.ok && (await response.json()).ready === true) showWarmup('ready');
+  } catch {
+    // The generation endpoint can still initialize the models on demand.
+  } finally {
+    clearTimeout(timeout);
+    if (warmup.dataset.state === 'loading') showWarmup('fallback');
+  }
+}
+
 function rebuild() {
   points = buildTimeline(run.frames, paired() ? run.autoregressive : null, realtime, live());
 }
@@ -198,6 +227,7 @@ async function streamFrames(signal) {
           run.offset = data.offset;
           run.autoregressiveOffset = data.autoregressiveOffset;
           if (paired() && !run.autoregressiveOffset) throw new Error('Comparison is unavailable');
+          if (paired()) showWarmup('ready');
         }
         if (data.type !== 'frame') continue;
         if (origin === null || [data.frame, data.autoregressive].some(frame =>
@@ -298,7 +328,7 @@ function emptyPanel() {
     run.mode === 'stopped' ? 'Generation stopped' : paired() ? 'Two different starting points' : 'All positions masked';
   write('empty-heading', heading);
   write('empty-description', failure || (loading ?
-    'The server may need a moment to load the model. Each step will appear here as it arrives.' :
+    'Generation starts as soon as setup finishes. Each step will appear here as it arrives.' :
     run.mode === 'draft' || !received() && !live() ?
     'Generate with your prompt or choose Example to replay a recorded run.' :
     paired() ? 'Diffusion starts with masks. The autoregressive model starts with an empty answer.' : 'The first pass scores the open positions in the first block.'));
@@ -525,4 +555,5 @@ $('compare').onchange = () => {
   }
 };
 window.addEventListener('resize', resize);
+preloadModels();
 seeExample(true);

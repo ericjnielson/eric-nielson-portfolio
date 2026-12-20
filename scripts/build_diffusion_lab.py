@@ -21,6 +21,8 @@ def url_for(endpoint, *, filename=None, _anchor=None, v=None):
     # The portfolio navigation still points home when this file lives on another host.
     if endpoint == "diffusion_generate":
         return PORTFOLIO + "/diffusion-lab/generate"
+    if endpoint == "diffusion_warmup":
+        return PORTFOLIO + "/diffusion-lab/warmup"
     if endpoint == "static":
         if filename == "portfolio-assets/headshot.webp":
             return data_url(filename, "image/webp")
