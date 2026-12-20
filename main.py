@@ -32,6 +32,7 @@ _modules_lock = threading.Lock()
 # Create the Flask app instance
 from flask import Flask, request, render_template, jsonify, url_for, send_from_directory, abort
 from feedback_roadmap_routes import register_feedback_roadmap_routes
+from diffusion_routes import register_diffusion_routes
 app = Flask(__name__, 
             static_folder='static', 
             static_url_path='/static',
@@ -73,7 +74,7 @@ def add_header(response):
 # Set up CORS - Light version
 from flask_cors import CORS
 CORS(app, resources={
-    r"^/(?!feedback-to-roadmap(?:/|$)).*$": {
+    r"^/(?!(?:feedback-to-roadmap|diffusion-lab)(?:/|$)).*$": {
         "origins": "*",
         "allow_headers": "*",
         "expose_headers": "*",
@@ -277,6 +278,10 @@ def aperture():
 def rl():
     return render_template('reinforcement_learning.html')
 
+@app.route('/diffusion-lab')
+def diffusion_lab():
+    return render_template('diffusion_lab.html')
+
 @app.route('/teaching_assistant')
 def teaching_assistant():
     return render_template('teaching_assistant.html')
@@ -294,6 +299,7 @@ def forecasting():
     return render_template('forecasting.html')
 
 register_feedback_roadmap_routes(app)
+register_diffusion_routes(app)
 
 @app.route('/api/port')
 def get_port():

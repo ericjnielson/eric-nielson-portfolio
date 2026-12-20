@@ -13,7 +13,7 @@
   <header class="header">
     <a class="brand" href="{{ url_for('index') }}" aria-label="Eric Nielson, home">
       <img class="brand-portrait" src="{{ url_for('static', filename='portfolio-assets/headshot.webp') }}" width="49" height="49" alt="">
-      <span class="wordmark"><span>Eric</span><span>Nielson<i>.</i></span></span>
+      <span class="wordmark"><span>Eric</span> <span>Nielson<i>.</i></span></span>
     </a>
     <nav class="navigation" aria-label="Main navigation">
       <a href="{{ url_for('work') }}"{% if request.endpoint == 'work' %} aria-current="page"{% endif %}>Product</a>
@@ -28,7 +28,7 @@
 
   <footer class="footer">
     <div class="wrap footer-inner">
-      <a class="wordmark" href="{{ url_for('index') }}" aria-label="Eric Nielson, home"><span>Eric</span><span>Nielson<i>.</i></span></a>
+      <a class="wordmark" href="{{ url_for('index') }}" aria-label="Eric Nielson, home"><span>Eric</span> <span>Nielson<i>.</i></span></a>
       <a class="text-link" href="mailto:ericjnielson2@gmail.com">Email me <span aria-hidden="true">↗</span></a>
     </div>
   </footer>

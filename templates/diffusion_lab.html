@@ -1,0 +1,154 @@
+{% extends "portfolio_base.html" %}
+{% block title %}Text Diffusion Lab{% endblock %}
+{% block body_class %}diffusion-page{% endblock %}
+{% block scripts %}
+  <meta name="description" content="Watch a masked diffusion language model generate an answer to your prompt. Inspect the real token probabilities and math at every step.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%23b29aff' fill='none' stroke-width='3' d='M11 6H6v20h5M21 6h5v20h-5M12 16h8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=4) }}">
+  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=4) }}"></script>
+{% endblock %}
+
+{% block content %}
+<main class="wrap lab" id="main" tabindex="-1">
+  <header class="intro">
+    <div>
+      <h1>Text Diffusion Lab</h1>
+      <p>Give the model a prompt. Watch it turn noise into an answer, two tokens at a time.</p>
+    </div>
+    <button id="guide-open" class="guide-button" type="button" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg>
+      How it works
+    </button>
+  </header>
+  <noscript>Enable JavaScript to run the lab and inspect the example.</noscript>
+  <div class="experiment">
+    <section class="panel simulator" aria-label="Generate a response">
+      <form id="composer" action="{{ url_for('diffusion_generate') }}" method="post">
+        <div class="tools">
+          <label class="entry">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
+            <textarea rows="1" id="prompt" aria-label="Your prompt" placeholder="Ask a short question…" autocomplete="off" maxlength="240" required></textarea>
+          </label>
+          <button id="generate" type="submit" class="accent" aria-describedby="privacy">
+            <span id="generate-label">Generate</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path id="generate-icon" d="M4 12h16m-7-7 7 7-7 7"/></svg>
+          </button>
+        </div>
+        <div class="settings">
+          <label><span class="visually-hidden">Maximum response length</span>
+            <select id="size"><option value="16">16 tokens</option><option value="32" selected>32 tokens</option><option value="64">64 tokens</option></select>
+          </label>
+          <p id="privacy">Generate sends your prompt to Cloud Run. Avoid sensitive details.</p>
+        </div>
+      </form>
+      <div class="stage">
+        <div class="stage-heading">
+          <span id="state">Recorded example</span>
+          <span id="remaining"></span>
+        </div>
+        <div id="passage" role="group" aria-label="Model response"></div>
+        <div class="rail">
+          <div id="slots" role="group" aria-label="Answer positions. Select a token to see when it was chosen."></div>
+          <div class="legend"><span>Masked</span><span>Earlier</span><span>This step</span></div>
+        </div>
+      </div>
+      <div class="transport">
+        <button type="button" id="play">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4 19 12 6 20Z"/></svg>
+          <span id="play-label">Play from noise</span>
+        </button>
+        <button type="button" id="back" aria-label="Previous step" title="Previous step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5v14M18 5 8 12l10 7Z"/></svg></button>
+        <button type="button" id="forward" aria-label="Next step" title="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l10 7-10 7Z"/></svg></button>
+        <button type="button" id="example">Example</button>
+      </div>
+      <input id="step" type="range" min="0" max="16" value="4" aria-label="Denoising step">
+      <div class="ends"><span>Full noise</span><span id="fraction"></span><span id="end-label">Answer</span></div>
+      <p id="announce" role="status" class="visually-hidden"></p>
+    </section>
+
+    <section class="panel probability-panel" aria-labelledby="prediction-title">
+      <div class="row">
+        <h2 id="prediction-title">Token predictions</h2>
+        <span class="model">LFM2.5 · 350M</span>
+      </div>
+      <div id="empty-results" hidden>
+        <div class="prompt-icon" aria-hidden="true">[ ? ]</div>
+        <h3 id="empty-heading"></h3>
+        <progress id="load-progress" aria-label="Waiting for the first model step" hidden></progress>
+        <p id="empty-description"></p>
+      </div>
+      <div id="predictions">
+        <div class="row selection">
+          <span id="focus-word"></span>
+          <div class="nav-blanks">
+            <button type="button" id="prev" aria-label="Previous position scored this step"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+            <button type="button" id="next" aria-label="Next position scored this step"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+          </div>
+        </div>
+        <ol class="choices" id="choices" aria-label="Top five candidates and their probabilities"></ol>
+        <div class="row other"><span>All other tokens</span><span id="other"></span></div>
+        <p id="decision"></p>
+      </div>
+    </section>
+  </div>
+
+  <section class="process" aria-labelledby="process-heading">
+    <h2 id="process-heading">The math behind each step</h2>
+    <div class="steps">
+      <section>
+        <h3><span>01</span> Measure the noise</h3>
+        <div class="metric" id="mask-math"></div>
+        <p id="mask-note"></p>
+      </section>
+      <section>
+        <h3><span>02</span> Calculate probability</h3>
+        <div class="metric" id="score-math"></div>
+        <p id="score-note"></p>
+      </section>
+      <section>
+        <h3><span>03</span> Choose positions</h3>
+        <div class="metric" id="choose-math"></div>
+        <p id="choose-note"></p>
+      </section>
+    </div>
+    <details class="breakdown">
+      <summary>Show the softmax calculation</summary>
+      <div class="explain">
+        <div>
+          <p class="equation">pᵢ = exp(zᵢ − m) / Σⱼ exp(zⱼ − m)</p>
+          <p>A logit <strong>zᵢ</strong> is a raw score for token i. Subtracting the highest score <strong>m</strong> keeps the numbers small without changing the probabilities. The denominator sums the weights of all 64,401 allowed tokens at this position.</p>
+          <p id="calculation"></p>
+        </div>
+        <div class="table-wrap">
+          <table id="scores">
+            <caption id="caption"></caption>
+            <thead><tr><th>Token</th><th>Logit</th><th>Weight</th><th>Probability</th></tr></thead>
+            <tbody id="values"></tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+  <div class="method">
+    <p>Powered by <a href="https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion">Liquid AI’s LFM2.5-Encoder-350M-Diffusion</a> · <a href="https://huggingface.co/kucukkanat/LFM2.5-Encoder-350M-Diffusion-ONNX">ONNX export</a> · <a href="https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion/blob/main/LICENSE">LFM Open License</a></p>
+    <a class="text-link" href="{{ url_for('index', _anchor='projects') }}"><span aria-hidden="true">←</span> All projects</a>
+  </div>
+</main>
+
+<dialog class="lab guide" id="guide" aria-labelledby="guide-heading">
+  <form method="dialog"><button aria-label="Close guide" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4l14 16M5 20 19 4"/></svg></button></form>
+  <h2 id="guide-heading">How text diffusion works</h2>
+  <h3>1. Start with noise</h3>
+  <p>During training, a masked diffusion model learns to predict hidden parts of answers. A token can be a word, part of a word, punctuation or a formatting instruction. Every answer position starts as a mask here. Your prompt stays visible throughout.</p>
+  <h3>2. Predict across the answer</h3>
+  <p>Press <strong>Play from noise</strong> to replay the recorded run. Use <strong>Example</strong> to return to it after editing the prompt. Watch how “A □ □ is” becomes “A quiet forest is a place” over three steps. The model sees context on both sides of each gap. It gives every possible token a score, which softmax turns into a probability.</p>
+  <h3>3. Keep two guesses and repeat</h3>
+  <p>We work in blocks of 16 positions. At each step, we keep the most confident prediction and the strongest one at least two positions away, when possible. That gives neighboring tokens a chance to use each other as context on the next step. The model scores the remaining gaps again.</p>
+  <p>Pause and select a colored bar to inspect that position. White marks jump to the step when the token was chosen. A number like <strong>+16</strong> counts masks in later blocks. Drag the slider back to see the masks return. This rewinds a run while keeping the prompt fixed.</p>
+  <h3>Try your own prompt</h3>
+  <p><strong>Generate</strong> sends the prompt and answer length to the portfolio’s Cloud Run service. The model stays on the server. Your browser receives the decisions and scores for each step. Avoid sharing sensitive information.</p>
+  <p><strong>Pause</strong> freezes playback while new steps continue to arrive. <strong>Stop</strong> closes the stream. Replaying steps uses the results already in your browser.</p>
+  <p>This small model can repeat itself, give wrong answers or run out of space. A higher probability means the model prefers a token. It does not measure factual accuracy. The same prompt and length usually give the same answer because we always take the top guess.</p>
+  <p>The token map includes formatting such as <strong>PAD</strong> for unused space and <strong>[/Answer]</strong> to mark the end. The final answer hides these markers. Once the text through an end marker is complete, any remaining positions stay unused.</p>
+</dialog>
+{% endblock %}
