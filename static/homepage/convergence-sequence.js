@@ -36,9 +36,8 @@
   const properties = [
     '--scene-progress', '--intro-opacity', '--chapter-opacity',
     '--proof-opacity', '--hint-opacity', '--marker-opacity',
-    '--label-x', '--label-y', '--leader-x', '--leader-y', '--leader-length', '--leader-angle',
+    '--label-x', '--label-y', '--leader-x', '--leader-y', '--leader-length', '--leader-angle', '--leader-opacity',
   ];
-  const directions = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
   const viewPadding = 12;
   const labelGap = 11;
   const introEnd = .08;
@@ -48,6 +47,7 @@
 
   let drawing;
   let geometry;
+  let sideSpace;
   let enabled = false;
   let frame = 0;
   let needsMeasurement = true;
@@ -84,52 +84,46 @@
 
     if (!placement) {
       const labelBox = markerLabel.getBoundingClientRect();
-      const panelBox = chapterPanel.getBoundingClientRect();
-      const canvasBox = canvas.getBoundingClientRect();
+      const { chapter, beatIndex } = activeBeat;
+      const midway = (beatIndex + 0.5) / chapter.beats.length;
       placement = {
+        clearance: chapterPanel.getBoundingClientRect().height / 2,
         width: labelBox.width,
         height: labelBox.height,
-        panel: {
-          left: panelBox.left - canvasBox.left - 5,
-          right: panelBox.right - canvasBox.left + 5,
-          top: panelBox.top - canvasBox.top - 5,
-          bottom: panelBox.bottom - canvasBox.top + 5,
-        },
-        direction: null,
+        above: drawing.markerAt(chapter.track, midway / drawnAt).y < geometry.centerY,
       };
     }
-    const { width, height, panel } = placement;
-    const fromCenterX = point.x - geometry.centerX;
-    const fromCenterY = point.y - geometry.centerY;
-    const radialLength = Math.hypot(fromCenterX, fromCenterY) || 1;
-    let best;
 
-    for (const direction of directions) {
-      const [dx, dy] = direction;
-      const left = clamp(point.x + dx * (labelGap + width / 2) - width / 2, viewPadding, geometry.width - width - viewPadding);
-      const top = clamp(point.y + dy * (labelGap + height / 2) - height / 2, viewPadding, geometry.height - height - viewPadding);
-      const right = left + width;
-      const bottom = top + height;
-      const leaderX = clamp(point.x, left, right) - point.x;
-      const leaderY = clamp(point.y, top, bottom) - point.y;
-      const length = Math.hypot(leaderX, leaderY);
-      const overlapX = Math.max(0, Math.min(right, panel.right) - Math.max(left, panel.left));
-      const overlapY = Math.max(0, Math.min(bottom, panel.bottom) - Math.max(top, panel.top));
-      const outward = length ? (leaderX * fromCenterX + leaderY * fromCenterY) / (length * radialLength) : -1;
-      // Keep the short connector clear of the marker, prefer the outside of the orbit,
-      // and retain the current side until another position is noticeably better.
-      const score = length + overlapX * overlapY * .22 + Math.max(0, 8 - length) * 11
-        - outward * 15 - (direction === placement.direction ? 5 : 0);
-      if (!best || score < best.score) best = { left, top, length, leaderX, leaderY, score, direction };
+    const { width, height, above } = placement;
+    const dx = point.x - geometry.centerX;
+    const dy = point.y - geometry.centerY;
+    const length = Math.hypot(dx, dy);
+    const nx = dx / length;
+    const ny = dy / length;
+    // Slide the label around the outside of the curve without flipping between
+    // compass directions. Allow for the label's full width at shallow angles.
+    const offset = labelGap + (Math.abs(nx) * width + Math.abs(ny) * height) / 2;
+    const left = clamp(point.x + nx * offset - width / 2, viewPadding, geometry.width - width - viewPadding);
+    let top = point.y + ny * offset - height / 2;
+    if (sideSpace < width + labelGap + viewPadding) {
+      // On narrow screens, keep each label on the same side of the copy
+      // until it fades out, even when the dot crosses the horizontal axis.
+      const clearance = Math.max(placement.clearance, Math.abs(ny) * geometry.radius);
+      top = above
+        ? Math.min(point.y, geometry.centerY - clearance) - labelGap - height
+        : Math.max(point.y, geometry.centerY + clearance) + labelGap;
     }
-
-    placement.direction = best.direction;
-    section.style.setProperty('--label-x', `${best.left}px`);
-    section.style.setProperty('--label-y', `${best.top}px`);
+    top = clamp(top, viewPadding, geometry.height - height - viewPadding);
+    const leaderX = clamp(point.x, left, left + width) - point.x;
+    const leaderY = clamp(point.y, top, top + height) - point.y;
+    const leaderLength = Math.hypot(leaderX, leaderY);
+    section.style.setProperty('--label-x', `${left}px`);
+    section.style.setProperty('--label-y', `${top}px`);
     section.style.setProperty('--leader-x', `${point.x}px`);
     section.style.setProperty('--leader-y', `${point.y}px`);
-    section.style.setProperty('--leader-length', `${best.length}px`);
-    section.style.setProperty('--leader-angle', `${Math.atan2(best.leaderY, best.leaderX)}rad`);
+    section.style.setProperty('--leader-opacity', 1 - fade(leaderLength, 40, 72));
+    section.style.setProperty('--leader-length', `${leaderLength}px`);
+    section.style.setProperty('--leader-angle', `${Math.atan2(leaderY, leaderX)}rad`);
   }
 
   function render() {
@@ -148,7 +142,7 @@
         radius: Math.min(orbitBox.width, orbitBox.height) / 2,
         pixelRatio: window.devicePixelRatio || 1,
       };
-      drawing.resize(geometry);
+      sideSpace = drawing.resize(geometry);
       needsMeasurement = false;
       placement = undefined;
     }
@@ -178,6 +172,9 @@
       activeTrack: finished ? undefined : current?.chapter.track ?? tracks[0],
       activeProgress: clamp(chapterProgress / drawnAt),
       completedTracks: finished ? tracks : completedBefore[current?.chapterIndex ?? 0],
+      entrance: current?.chapterIndex ? fade(chapterProgress, 0, .06) : 1,
+      exit: fade(chapterProgress, drawnAt, 1),
+      ringOpacity: fade(progress, finalStart, .89),
       finished,
     });
     placeMarker(position, chapterOpacity);
