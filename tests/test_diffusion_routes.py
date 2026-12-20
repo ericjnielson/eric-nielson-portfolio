@@ -11,18 +11,19 @@ from diffusion_routes import register_diffusion_routes
 URL = "/diffusion-lab/generate"
 PAGES = "https://ericjnielson.github.io"
 REQUEST = {"prompt": "What is a rainbow?", "size": 32}
+COMPARE = {**REQUEST, "mode": "compare"}
 
 
 class DiffusionRoutesTest(unittest.TestCase):
     def setUp(self):
         self.calls = []
         self.frames = 0
-        self.fail = False
+        self.should_fail = False
 
         def generate(prompt, size):
             self.calls.append((prompt, size))
             yield {"type": "ready", "offset": 5}
-            if self.fail:
+            if self.should_fail:
                 raise RuntimeError("private model details")
             self.frames += 1
             yield {"type": "frame", "frame": {"answer": "A band of colors."}}
@@ -62,6 +63,7 @@ class DiffusionRoutesTest(unittest.TestCase):
             [], {}, {"prompt": "Hello"}, {"size": 32},
             *({**REQUEST, "prompt": p} for p in ("", "  ", None, 42, "a" * 241)),
             *({**REQUEST, "size": s} for s in (0, 8, 128, "32", 32.0, True, [])),
+            *({**REQUEST, "mode": m} for m in ("", "both", None, False, [], {})),
         ):
             with self.subTest(payload=payload):
                 self.assertEqual(self.client.post(URL, json=payload).status_code, 400)
@@ -126,7 +128,7 @@ class DiffusionRoutesTest(unittest.TestCase):
             self.assertEqual(self.frames, 2)
 
     def test_model_error_is_sanitized_and_a_new_run_can_start(self):
-        self.fail = True
+        self.should_fail = True
         with self.assertLogs(level="ERROR") as logs, self.client.post(URL, json=REQUEST) as response:
             self.assertEqual(response.status_code, 200)
             self.assertNotIn(b"private model details", response.data)
@@ -135,7 +137,111 @@ class DiffusionRoutesTest(unittest.TestCase):
             self.assertTrue(terminal["code"])
         self.assertNotIn("private model details", str(logs.output))
         self.assertNotIn(REQUEST["prompt"], str(logs.output))
-        self.fail = False
+        self.should_fail = False
         with self.client.post(URL, json=REQUEST, buffered=True) as retry:
             self.assertEqual(retry.status_code, 200)
             self.assertEqual(self.frames, 1)
+
+
+class ComparisonRoutesTest(unittest.TestCase):
+    def setUp(self):
+        self.starts = []
+        self.steps = []
+        self.closed = []
+        self.executions = 0
+        self.lengths = {"d": 2, "a": 3}
+        self.failure = None
+
+        def model(name, offset):
+            def generate(prompt, size):
+                try:
+                    self.starts.append((name, prompt, size))
+                    if name == "a" and self.failure == "input":
+                        yield {"type": "error", "code": "prompt_too_long"}
+                        return
+                    yield {"type": "ready", "offset": offset}
+                    for n in range(1, self.lengths[name] + 1):
+                        if name == "a" and self.failure == "truncated" and n == 2:
+                            return
+                        self.steps.append((name, n))
+                        frame = {"n": n}
+                        if n == self.lengths[name]:
+                            frame["answer"] = name
+                        yield {"type": "frame", "frame": frame}
+                    self.fail("A completed model was advanced again")
+                finally:
+                    self.closed.append(name)
+            return generate
+
+        def execute(fn, *args):
+            self.executions += 1
+            return fn(*args)
+
+        app = Flask(__name__)
+        app.testing = True
+        register_diffusion_routes(app, generate=model("d", 7), autoregressive=model("a", 11),
+                                  execute=execute)
+        self.client = app.test_client()
+
+    def test_paired_passes_are_incremental_and_use_the_same_input(self):
+        with self.client.post(URL, json={**COMPARE, "prompt": "  Compare me  "}) as response:
+            events = map(json.loads, response.response)
+            self.assertEqual(next(events), {"type": "starting"})
+            self.assertEqual(self.starts, [])
+            self.assertEqual(next(events), {"type": "ready", "offset": 7, "autoregressiveOffset": 11})
+            self.assertEqual(self.starts, [("d", "Compare me", 32), ("a", "Compare me", 32)])
+            self.assertEqual(self.steps, [])
+            self.assertEqual(next(events), {"type": "frame", "frame": {"n": 1}, "autoregressive": {"n": 1}})
+            self.assertEqual(self.steps, [("d", 1), ("a", 1)])
+            self.assertEqual(next(events)["frame"]["answer"], "d")
+            self.assertEqual(next(events), {"type": "frame", "frame": None,
+                                            "autoregressive": {"n": 3, "answer": "a"}})
+            self.assertEqual(list(events), [])
+            self.assertEqual(self.steps, [("d", 1), ("a", 1), ("d", 2), ("a", 2), ("a", 3)])
+            self.assertEqual(self.executions, 7)
+
+    def test_autoregressive_can_finish_first(self):
+        self.lengths["a"] = 1
+        with self.client.post(URL, json=COMPARE) as response:
+            events = list(map(json.loads, response.response))
+            self.assertEqual(events[-2]["autoregressive"]["answer"], "a")
+            self.assertEqual(events[-1], {"type": "frame", "frame": {"n": 2, "answer": "d"},
+                                          "autoregressive": None})
+
+    def test_both_modes_share_the_slot_and_disconnect_closes_both_models(self):
+        with self.client.post(URL, json=COMPARE) as response:
+            for event in map(json.loads, response.response):
+                if event["type"] == "frame":
+                    break
+            self.assertEqual(self.client.post(URL, json=REQUEST).status_code, 429)
+        self.assertCountEqual(self.closed, ["a", "d"])
+        self.assertEqual(self.steps, [("d", 1), ("a", 1)])
+        with self.client.post(URL, json={**REQUEST, "mode": "diffusion"}) as retry:
+            self.assertEqual(retry.status_code, 200)
+            events = list(map(json.loads, retry.response))
+            self.assertEqual(events[-1], {"type": "frame", "frame": {"n": 2, "answer": "d"}})
+            self.assertEqual(len(self.starts), 3)
+
+    def test_too_long_for_either_tokenizer_aborts_before_any_pass(self):
+        self.failure = "input"
+        with self.client.post(URL, json=COMPARE) as response:
+            events = list(map(json.loads, response.response))
+            self.assertEqual(events, [{"type": "starting"}, {"type": "error", "code": "prompt_too_long"}])
+        self.assertEqual(self.steps, [])
+        self.assertCountEqual(self.closed, ["d", "a"])
+
+    def test_truncated_stream_reports_error_without_half_paired_frame(self):
+        self.failure = "truncated"
+        with self.assertLogs(level="ERROR"), self.client.post(URL, json=COMPARE) as response:
+            events = list(map(json.loads, response.response))
+            self.assertEqual([e["type"] for e in events], ["starting", "ready", "frame", "error"])
+            self.assertEqual(events[-1]["code"], "unavailable")
+        self.assertCountEqual(self.closed, ["d", "a"])
+
+    @patch("diffusion_routes.monotonic", side_effect=[0, 1, 2, 3, 95])
+    def test_shared_deadline_is_checked_between_models(self, clock):
+        with self.client.post(URL, json=COMPARE) as response:
+            events = list(map(json.loads, response.response))
+            self.assertEqual(events[-1], {"type": "error", "code": "timeout"})
+            self.assertEqual(self.steps, [("d", 1)])
+        self.assertCountEqual(self.closed, ["d", "a"])
