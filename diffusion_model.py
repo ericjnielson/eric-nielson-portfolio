@@ -35,12 +35,13 @@ def load_model():
     return tokenizer, session
 
 
-def score(logits, decode):
+def score(logits, decode, *, vocab=VOCAB, mask=MASK):
     """Keep five candidates but normalize against every allowed token."""
-    if len(logits) < VOCAB:
+    if len(logits) < vocab:
         raise ValueError("Incomplete logit row")
-    z = logits[:VOCAB].astype(np.float64)
-    z[MASK] = -np.inf
+    z = logits[:vocab].astype(np.float64)
+    if mask is not None:
+        z[mask] = -np.inf
     # Resolve ties in token-id order, including at the top-five cutoff.
     cutoff = np.partition(z, -5)[-5]
     ids = np.flatnonzero(z >= cutoff)

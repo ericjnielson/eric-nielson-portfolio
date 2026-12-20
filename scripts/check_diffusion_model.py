@@ -1,22 +1,24 @@
-"""Exercise the packaged CPU model without contacting an inference provider."""
+"""Exercise both packaged CPU models offline before deploying a revision."""
 
-from diffusion_model import generate
+from autoregressive_model import generate as autoregressive
+from diffusion_model import generate as diffusion
 
 
 def check():
-    events = generate("Name a planet.", 16)
-    if next(events)["type"] != "ready":
-        raise RuntimeError("Could not start diffusion")
-    steps = 0
-    for event in events:
-        frame = event["frame"]
-        if len(frame["accepted"]) != 2 or len(frame["rows"]) != 16 - 2 * steps:
-            raise RuntimeError("Invalid denoising frame")
-        steps += 1
-        if "answer" in frame:
-            print(f"Diffusion CPU smoke test passed in {steps} steps")
-            return
-    raise RuntimeError("No terminal diffusion frame")
+    for name, generate, count in (("diffusion", diffusion, 2), ("autoregressive", autoregressive, 1)):
+        events = generate("Name a planet.", 16)
+        if next(events)["type"] != "ready":
+            raise RuntimeError(f"Could not start {name}")
+        for index, event in enumerate(events):
+            frame = event["frame"]
+            expected = 16 - 2 * index if count == 2 else 1
+            if len(frame["accepted"]) != count or len(frame["rows"]) != expected:
+                raise RuntimeError(f"Invalid {name} frame")
+            if "answer" in frame:
+                print(f"{name} CPU smoke test passed in {index + 1} steps")
+                break
+        else:
+            raise RuntimeError(f"No terminal {name} frame")
 
 
 if __name__ == "__main__":
