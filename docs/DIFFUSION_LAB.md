@@ -1,17 +1,46 @@
-# Diffusion Lab
+# Text Diffusion Lab
 
-[Diffusion Lab](../templates/diffusion_lab.html) is an interactive image diffusion experiment at `/diffusion-lab`. It rasterizes the visitor’s text into pixels. The browser handles the noise, plots, calculations and model fitting locally.
+Open `/diffusion-lab` from the portfolio’s Projects list. The lab uses a real masked language model to predict missing words in English text. It runs in a browser worker. The site serves the model as a static file and receives no sentence data.
 
 ## Try it
 
-1. Type a short phrase. Press **Play** or move the slider to add noise.
-2. Choose step 500. Both weights equal about 0.707. Use **Pixel inspector** to compare a letter with the background. You can select a pixel by tapping the image or using the arrow keys while the image has focus.
-3. Choose step 1,000. Change the word, then return to step 1,000. The two images match because the signal weight is zero. **New noise** changes the random field.
-4. Select **Train and test** to compare a zero-noise guess with a linear predictor. Expand **See the learned equation** for the fitted coefficients.
+1. Enter a sentence and choose **Add noise**. The lab replaces one word at a time with a mask. Pause, drag the slider or click individual words to control what the model can see.
+2. Select a mask to compare five likely words. **Fill with…** inserts one prediction. **Predict text** fills the current selection, then takes the most confident remaining guess on each pass.
+3. Compare predictions with the original text. Restore the masks and choose a different starting position to see whether the order matters.
+4. Enter a blank using three underscores, or choose **Predict the next word** after typing a phrase. These blanks have no original answer and do not count toward the match score.
+
+For example, the opening sentence gives these results with the bundled model. Each prediction becomes context for the next one.
+
+| Visible input | Top prediction | Probability |
+| --- | --- | ---: |
+| She opened the ___ and stepped ___ the room. | door | 88.8% |
+| She opened the door and stepped ___ the room. | into | 76.0% |
+
+Change “the” before the first blank to “her” and inspect that blank again. The model now favors “eyes”.
+
+## How the calculation works
+
+**Forward masking.** The lab shuffles the positions of the original words once and hides the first *k* of *N*. This makes the slider reversible. The fraction hidden is *k/N*. With a uniform shuffle, that is also a word’s marginal chance of being hidden. Explicit blanks, handpicked masks and the starting examples are deliberate selections. Numbers and punctuation remain visible. See [Zheng et al., section 3.1](https://arxiv.org/pdf/2409.02908#page=4).
+
+**Prediction.** Before inference, every hidden word is replaced with a single null, regardless of its length or spelling. The worker uses uncased WordPiece for visible text and one BERT mask token per null. BERT scores possible tokens in both left and right context. We restrict output to the 21,745 standalone vocabulary entries matching `^[a-z]+$`. Softmax normalizes the scores across that entire set, including the words outside the top five.
+
+$$
+P(w_i \mid x_{\rm visible}) = \frac{\exp(z_i)}{\sum_{j \in V} \exp(z_j)}
+$$
+
+**Iterative filling.** After each prediction the worker scores the remaining masks from scratch. Matching uses the original text only for evaluation and ignores case. Full masking removes nearly all context and can produce repetitive sequences. Uncommon names, contractions and words that require multiple tokens may be impossible to recover exactly.
+
+This is a teaching example of [masked diffusion](https://arxiv.org/abs/2406.07524) with a pretrained [BERT masked language model](https://aclanthology.org/N19-1423/) as the denoiser. The deterministic one-word updates illustrate [confidence-based decoding](https://arxiv.org/pdf/2502.09992#page=5). BERT Mini was not trained with a diffusion objective. Dragging the slider backward restores the input. Only prediction controls use the model to fill blanks.
+
+## Model and attribution
+
+[Google BERT Mini](https://huggingface.co/google/bert_uncased_L-4_H-256_A-4/tree/387825ce42dbb39b87911cdf8e383ee3b25184f8) has four encoder layers, four attention heads and hidden size 256. The model and vocabulary are distributed under the [Apache 2.0 license](../static/bert-LICENSE.txt). The upstream PyTorch checkpoint SHA-256 is `01671831dfec6818302153919efbfd6ee4ad91dd9fba7f3649bdd6cb7b0f16e4`.
+
+The lab’s modified [bundle](../static/bert-mini-v1.bin) omits the pooler and next-sentence classifier. Each matrix row uses signed 8-bit values with a floating-point scale equal to its maximum absolute value divided by 127. Biases and layer normalization parameters remain 32-bit floats. The decoder shares the input token embeddings. The unmodified vocabulary, provenance and shapes are in the bundle header. The distributed file is 11,796,016 bytes. There is no runtime model service or API key.
 
 ## Run locally
 
-A minimal Flask environment can serve the lab through `main.py` without initializing other models or using API keys. From the repository root, run these commands using Python 3.11 or 3.12.
+With Python 3.11 or 3.12 at the repository root, run these commands to serve the lab through `main.py` without starting the other models.
 
 ```sh
 python3 -m venv .venv
@@ -19,36 +48,6 @@ python3 -m venv .venv
 .venv/bin/python -m flask --app main:app run --port 5193
 ```
 
-Open [the lab on localhost](http://127.0.0.1:5193/diffusion-lab). The full portfolio also registers this route in `app.py`.
+Open [the local lab](http://127.0.0.1:5193/diffusion-lab). The full application also registers the route in `app.py`.
 
-## How the image changes
-
-The [forward diffusion equation from Ho et al.](https://arxiv.org/pdf/2006.11239#page=2) gives the noisy image at a chosen step directly.
-
-$$
-x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon
-$$
-
-Letter interiors have a clean value of +1. The background is −1. Each pixel gets a seeded standard normal draw. The lab uses a simplified version of the [cosine schedule in Nichol and Dhariwal](https://proceedings.mlr.press/v139/nichol21a/nichol21a.pdf#page=4) with exact endpoints.
-
-$$
-\bar{\alpha}_t = \cos^2\left(\frac{\pi t}{2000}\right)
-$$
-
-| Step | Signal weight | Noise weight | Output for a +1 pixel with noise −0.4 |
-| ---: | ---: | ---: | ---: |
-| 0 | 1.000 | 0.000 | 1.000 |
-| 500 | 0.707 | 0.707 | 0.424 |
-| 1,000 | 0.000 | 1.000 | −0.400 |
-
-A single noise draw per pixel makes the slider repeatable. Each frame has the desired distribution at that step. A Markov forward chain would draw fresh noise for each transition. Scrubbing backward recomputes earlier frames from the original image. Color clipping affects only the display.
-
-## What the model learns
-
-At step 650, a two-feature least-squares model learns to predict the added noise on an image of **LIGHT**. Each prediction uses the noisy pixel and the mean of its neighbors in a 7 × 7 window, excluding the center. Testing uses the visitor’s text and a separate noise field. The score compares predicted noise to the known noise using mean squared error.
-
-The model subtracts the weighted prediction from the noisy image and divides by the signal weight. This illustrates one denoising estimate. A generative diffusion system would learn across many images and timesteps and run a reverse sampling procedure.
-
-## Tests
-
-Run `node --test tests/diffusion-*.test.mjs` with Node 20 or newer. The tests cover the schedule, noise statistics, repeatability, unclipped arithmetic, local features and performance on a separate test image. They require no npm packages.
+Run `node --test tests/text-*.test.mjs` with Node 20 or newer. The tests exercise masking, the tokenizer, numerical stability, hidden answers, the bundled transformer and reference probabilities. No npm packages are required.

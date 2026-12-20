@@ -1,193 +1,156 @@
 {% extends "portfolio_base.html" %}
-
-{% block title %}Diffusion Lab{% endblock %}
+{% block title %}Text Diffusion Lab{% endblock %}
 {% block body_class %}diffusion-page{% endblock %}
 {% block scripts %}
-  <meta name="description" content="Type a word, add Gaussian noise to its pixels, and see the math behind image diffusion. Try a small trained denoiser in your browser.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%2362edcf' stroke-width='6' d='M6 11h6m-6 10h6m3-10h5m-5 10h5'/%3E%3Cpath stroke='%23b29aff' stroke-width='4' d='M23 7h4m-5 8h4m-2 9h4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css') }}">
-  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs') }}"></script>
+  <meta name="description" content="Mask words in your sentence and watch a language model predict them from context. Explore text diffusion, word probabilities and prediction errors.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315161e'/%3E%3Cpath stroke='%23b29aff' fill='none' stroke-width='3' d='M11 6H6v20h5M21 6h5v20h-5M12 16h8'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='diffusion-lab.css', v=2) }}">
+  <script type="module" src="{{ url_for('static', filename='diffusion-lab.mjs', v=2) }}"></script>
 {% endblock %}
 
 {% block content %}
 <main class="wrap lab" id="main" tabindex="-1">
   <header class="intro">
     <div>
-      <h1>Diffusion Lab<canvas id="mark" width="216" height="96" aria-hidden="true"></canvas></h1>
-      <p>Type a word and see how diffusion models turn an image of your text into noise.</p>
+      <h1>Text Diffusion Lab</h1>
+      <p>Hide words in a sentence, then watch a language model predict them from context.</p>
     </div>
-    <button class="guide-button" id="guide-open" type="button" aria-haspopup="dialog">
+    <button id="guide-open" class="guide-button" type="button" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></svg>
       How it works
     </button>
   </header>
-  <noscript>Enable JavaScript to run Diffusion Lab. All calculations happen in your browser.</noscript>
+  <noscript>Enable JavaScript to run the word predictor in your browser.</noscript>
   <div class="experiment">
-    <section class="panel simulator" aria-label="Diffusion simulator">
+    <section class="panel simulator" aria-label="Text diffusion simulator">
       <div class="tools">
         <label class="entry">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7V4h16v3M12 4v16m-4 0h8"/></svg>
-          <input id="word" type="text" autocomplete="off" autocapitalize="off" maxlength="24" spellcheck="false" aria-label="Text to diffuse" placeholder="Type your text" value="DREAM" dir="auto">
-          <span id="count" aria-hidden="true">5/24</span>
+          <textarea rows="1" id="sentence" aria-label="Your English sentence" placeholder="Type an English sentence" spellcheck="false" autocomplete="off" maxlength="150">She opened the door and stepped into the room.</textarea>
         </label>
-        <button id="shuffle" type="button">
+        <button type="button" id="example" title="Try another example">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h2.5c5.6 0 7 12 13 12H21m-3-3 3 3-3 3M3 18h2.5c2 0 3.5-1.5 5-3.7m3-4.6C15 7.3 16.5 6 18.5 6H21m-3-3 3 3-3 3"/></svg>
-          New noise
+          Example
         </button>
       </div>
       <div class="stage">
-        <canvas id="image" width="720" height="280" role="button" tabindex="0" aria-label="Select a pixel to inspect" aria-describedby="image-help"></canvas>
-        <span id="image-help" class="visually-hidden">Press Enter to inspect a pixel. Move the selection with the arrow keys. Press Escape to return to the graph.</span>
-        <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
-        <span id="target" hidden></span>
-        <span id="notice" hidden>New pattern ready. Press Play to see it.</span>
-        <span id="empty" hidden>Type something above to begin.</span>
+        <div class="stage-heading">
+          <span id="state">Masked text</span>
+          <span id="remaining"></span>
+        </div>
+        <div id="passage" role="group" aria-label="Model input. Select a word to hide it or a mask to inspect it."></div>
+        <p id="hint">Select a word to hide it, or type ___ for a blank.</p>
       </div>
       <div class="transport">
-        <button class="play" id="play" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="play-icon" d="M6 4 19 12 6 20Z"/></svg>
-          <span id="play-label">Play</span>
+        <button class="add" id="add" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="add-icon" d="M6 4 19 12 6 20Z"/></svg>
+          <span id="add-label">Add noise</span>
         </button>
-        <button id="reset" type="button" title="Reset to step 0" aria-label="Reset to step 0">
+        <button type="button" id="predict" class="accent">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path id="predict-icon" d="m10 4 2.3 7.1L19 13l-6.7 2.2L10 22l-2.1-6.8L1 13l6.9-1.9ZM19 2v6M16 5h6"/></svg>
+          <span id="predict-label">Predict text</span>
+        </button>
+        <button id="reset" type="button" title="Reset to your input" aria-label="Reset to your input">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3.4 10A9 9 0 1 1 5 18"/></svg>
+          <span>Reset</span>
         </button>
-        <label class="speed">
-          <select id="speed" aria-label="Playback speed">
-            <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
-          </select>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
-        </label>
-        <label class="time" for="step">Step <b id="position">350</b> / 1,000</label>
       </div>
-      <input id="step" type="range" min="0" max="1000" value="350" aria-label="Diffusion step">
-      <div class="ends"><span>Clean text</span><span>Pure noise</span></div>
-      <p class="visually-hidden" role="status" id="status"></p>
+      <input id="step" type="range" min="0" max="9" value="2" aria-label="Number of original words to mask">
+      <div class="ends"><span id="start-label">Clean text</span><span id="fraction"></span><span>All masked</span></div>
+      <p id="announce" role="status" class="visually-hidden"></p>
     </section>
 
-    <section class="panel math-panel" aria-labelledby="formula-heading">
-      <h2 id="formula-heading">Forward diffusion</h2>
-      <div class="formula" role="img" aria-label="x at step t equals the square root of alpha bar times the original image, plus the square root of one minus alpha bar times random noise.">
-        <math aria-hidden="true">
-          <msub><mi>x</mi><mi>t</mi></msub><mo>=</mo>
-          <mrow class="signal"><msqrt><msub><mover accent="true"><mi>α</mi><mo>¯</mo></mover><mi>t</mi></msub></msqrt><mspace width="0.14em"/><msub><mi>x</mi><mn>0</mn></msub></mrow>
-          <mo>+</mo>
-          <mrow class="noise"><msqrt><mn>1</mn><mo>−</mo><msub><mover accent="true"><mi>α</mi><mo>¯</mo></mover><mi>t</mi></msub></msqrt><mspace width="0.14em"/><mi>ε</mi></mrow>
-        </math>
+    <section class="panel probability-panel" aria-labelledby="prediction-title">
+      <div class="row">
+        <h2 id="prediction-title">Word predictions</h2>
+        <span class="model" id="model">BERT Mini</span>
       </div>
-      <p>The two square roots are weights. As step <var>t</var> increases, the <span class="signal">original image <var>x₀</var></span> fades and <span class="noise">Gaussian noise <var>ε</var></span> grows.</p>
-
-      <div class="views" role="group" aria-label="Explore the equation">
-        <button type="button" aria-pressed="true" aria-controls="schedule" id="show-schedule">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M6 16l4-6 4 3 6-8"/></svg>
-          Noise schedule
-        </button>
-        <button type="button" aria-pressed="false" aria-controls="pixel" id="show-pixel">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M2 12h5m10 0h5M12 2v5m0 10v5"/><circle cx="12" cy="12" r="1"/></svg>
-          Pixel inspector
-        </button>
+      <div id="empty-results">
+        <div class="prompt-icon" aria-hidden="true">[ ? ]</div>
+        <h3 id="empty-heading">Loading the model…</h3>
+        <p id="empty-description">The model runs in your browser.</p>
+        <button hidden id="append" type="button">Predict the next word <span aria-hidden="true">→</span></button>
+        <button hidden id="retry" type="button">Retry</button>
       </div>
-      <div id="schedule">
-        <div class="legend">
-          <span class="signal">Signal <b id="signal-value"></b></span>
-          <span class="noise">Noise <b id="noise-value"></b></span>
-        </div>
-        <div class="graph">
-          <div class="y-scale" aria-hidden="true"><span>1.0</span><span>0.5</span><span>0</span></div>
-          <svg id="chart" role="img" aria-label="Cosine schedule. Signal falls from 1 to 0 while noise rises from 0 to 1. Both weights equal 0.707 at step 500." viewBox="0 0 400 160" preserveAspectRatio="none">
-            <defs>
-              <linearGradient id="signal-fill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".14"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient>
-              <linearGradient id="noise-fill" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".17"/><stop offset="1" stop-color="currentColor" stop-opacity=".01"/></linearGradient>
-            </defs>
-            <path class="grid" d="M0 0H400M0 40H400M0 80H400M0 120H400M100 0V160M200 0V160M300 0V160M400 0V160"/>
-            <path class="axis" d="M0 0V160H400"/>
-            <path id="signal-area" fill="url(#signal-fill)"/>
-            <path id="noise-area" fill="url(#noise-fill)"/>
-            <path id="signal-line" class="curve signal"/>
-            <path id="noise-line" class="curve noise"/>
-          </svg>
-          <div class="cursor" id="cursor"><i class="signal"></i><i class="noise"></i></div>
-          <div class="x-scale" aria-hidden="true"><span>0</span><span>250</span><span>500</span><span>750</span><span>1,000</span></div>
-        </div>
-      </div>
-      <div id="pixel" hidden>
-        <div class="sample">
-          <div class="magnifier"><canvas id="zoom" width="11" height="11" aria-hidden="true"></canvas></div>
-          <div>
-            <h3>Pixel <span id="xy"></span></h3>
-            <p>Select a pixel on the image with a tap or the arrow keys.</p>
+      <div id="predictions" hidden>
+        <div class="row selection">
+          <span id="focus-word"></span>
+          <div class="nav-blanks">
+            <button type="button" id="prev" aria-label="Previous mask"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+            <button type="button" id="next" aria-label="Next mask"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
           </div>
         </div>
-        <dl class="calculation">
-          <div class="signal"><dt>Signal</dt><dd id="signal-term"></dd></div>
-          <div class="noise"><dt>Noise</dt><dd id="noise-term"></dd></div>
-          <div><dt>Pixel value</dt><dd><i id="swatch"></i><span id="result"></span></dd></div>
-        </dl>
-        <p class="rounding">The sum uses unrounded values.</p>
+        <ol class="choices" id="choices" aria-label="Five highest probabilities"></ol>
+        <div class="row other"><span>All other words</span><span id="other"></span></div>
+        <button class="one" type="button" id="one"><span id="one-label">Fill this mask</span><span aria-hidden="true">→</span></button>
+      </div>
+      <div id="finished" hidden>
+        <h3 id="match"></h3>
+        <p id="match-summary"></p>
+        <div class="table-scroll">
+          <table aria-label="Predictions in the order they were made">
+            <thead><tr><th>Original</th><th>Predicted</th><th>Probability</th></tr></thead>
+            <tbody id="answers"></tbody>
+          </table>
+        </div>
+        <button id="repeat" type="button">Restore masks</button>
       </div>
     </section>
   </div>
 
-  <section class="sequence" aria-labelledby="sequence-title">
-    <div class="section-heading">
-      <h2 id="sequence-title">Diffusion timeline</h2>
-      <p>Select a frame to jump to that step.</p>
+  <section class="process" aria-labelledby="process-heading">
+    <h2 id="process-heading">The math behind each step</h2>
+    <div class="steps">
+      <section>
+        <h3><span>01</span> Mask the text</h3>
+        <div class="metric" id="mask-math"></div>
+        <p id="mask-note"></p>
+      </section>
+      <section>
+        <h3><span>02</span> Score each word</h3>
+        <div class="metric" id="score-math"></div>
+        <p id="score-note"></p>
+      </section>
+      <section>
+        <h3><span>03</span> Fill and repeat</h3>
+        <div class="metric" id="fill-math"></div>
+        <p id="fill-note"></p>
+      </section>
     </div>
-    <div class="frames">
-      {% for step in [0, 250, 500, 750, 1000] %}
-        <button type="button" class="frame" data-step="{{ step }}">
-          <canvas width="720" height="280" aria-hidden="true"></canvas>
-          <span>Step {{ "{:,}".format(step) }}</span>
-        </button>
-      {% endfor %}
-    </div>
-  </section>
-
-  <section class="learning" aria-labelledby="learn-heading">
-    <div class="lesson">
-      <h2 id="learn-heading">What does the model learn?</h2>
-      <p>The model tries to predict the noise added to each pixel. We know the actual noise, so we can measure the error and adjust the model to reduce it.</p>
-      <p>Train a tiny linear model on <strong>LIGHT</strong>, then test it on your text at step 650. It sees only a noisy pixel and the average of its neighbors.</p>
-      <button id="train" type="button"><span id="train-label">Train and test</span> <span aria-hidden="true">→</span></button>
-    </div>
-    <div class="examples">
-      <figure><canvas id="test-input" width="720" height="280" role="img" aria-label="Your text at step 650"></canvas><figcaption>Noisy input</figcaption></figure>
-      <figure><canvas id="test-output" width="720" height="280" role="img" aria-label="Estimated clean image"></canvas><figcaption id="estimate-label">Before training</figcaption></figure>
-      <p id="scores" role="status"></p>
-      <details id="fit-details" hidden>
-        <summary>See the learned equation</summary>
-        <p>The model chose two weights to minimize the average squared difference between predicted and actual noise on <strong>LIGHT</strong>. The neighbor average uses the other pixels in a 7 × 7 window.</p>
-        <p class="fit-line" id="fit-rule"></p>
-        <p>To estimate the clean pixel, subtract the predicted noise contribution and divide by the signal weight at step 650.</p>
-        <p class="fit-line" id="reconstruction"></p>
-      </details>
-    </div>
+    <details class="breakdown">
+      <summary>How does a model score become a probability?</summary>
+      <div class="explain">
+        <p>For each mask, BERT reads the words on both sides and gives possible answers scores called <strong>logits</strong>. A function called <strong>softmax</strong> turns those scores into probabilities that add up to 100%.</p>
+        <div>
+          <p class="equation">P(w) = exp(score for w) / Σᵥ exp(score for v)</p>
+          <p id="calculation"></p>
+        </div>
+      </div>
+    </details>
   </section>
   <div class="method">
-    <p>This example estimates a clean image in one pass. An image generator learns from many images and takes repeated denoising steps to create a new one.</p>
+    <p>This experiment uses <a href="https://huggingface.co/google/bert_uncased_L-4_H-256_A-4">BERT Mini</a> to demonstrate iterative word prediction. All text stays in your browser.</p>
     <a class="text-link" href="{{ url_for('index', _anchor='projects') }}"><span aria-hidden="true">←</span> All projects</a>
   </div>
 </main>
 
 <dialog class="lab guide" id="guide" aria-labelledby="guide-heading">
   <form method="dialog"><button aria-label="Close guide" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form>
-  <h2 id="guide-heading">How diffusion works</h2>
-  <h3>1. Draw the text</h3>
-  <p>Your words become an image, <var>x₀</var>. Letter interiors start at +1 and the background at −1. The colors map numbers to pixels. Values beyond the ends of the scale keep their full precision in the calculation.</p>
-  <figure class="color-key">
-    <canvas width="1025" height="1" aria-hidden="true" id="scale"></canvas>
-    <figcaption><span>−2</span><span>−1</span><span>0</span><span>+1</span><span>+2</span></figcaption>
-  </figure>
-  <h3>2. Add noise</h3>
-  <p>Each pixel gets a random number, <var>ε</var>, from a Gaussian distribution with mean 0 and standard deviation 1. As you move the slider, the original image fades and the random numbers have more influence.</p>
-  <p>We calculate each frame directly from your text with the same noise pattern so you can compare steps. A full forward chain draws fresh noise at each step. Select <strong>New noise</strong> to change the pattern.</p>
-  <p>Try step 500. Both weights are 0.707. A letter pixel of +1 with noise of −0.4 becomes roughly 0.424. Select <strong>Pixel inspector</strong> to try the calculation on your own image.</p>
-  <h3>3. Learn to predict the noise</h3>
-  <p>During training, a neural network sees the noisy image and the step number. It predicts the added noise, compares its prediction with the known answer and adjusts its parameters to reduce the error.</p>
-  <p>To generate an image, a trained model starts with random noise and refines it over many steps. Rewinding this demo simply redraws the image from the original pixels.</p>
+  <h2 id="guide-heading">How text diffusion works</h2>
+  <h3>1. Hide words</h3>
+  <p>Here, adding noise means replacing a word with a <strong>[MASK]</strong>. Type an English sentence and press <strong>Add noise</strong>, drag the slider or select individual words. You can also type ___ anywhere you want a prediction.</p>
+  <p>The slider masks a fixed number of words in a shuffled order. With three of ten hidden, the masked fraction is 30%. Punctuation and numbers remain as context. The examples start with selected words hidden. To predict a continuation, type a phrase and choose <strong>Predict the next word</strong>.</p>
+  <h3>2. Predict the missing text</h3>
+  <p>The model receives the visible words and one mask per blank. It can read both sides of the gap. Try “She opened the ___ and stepped into the room.” Then change “the” before the blank to “her” and compare predictions.</p>
+  <p>Each guess is one lowercase English word. Probabilities are normalized over 21,745 alphabetic entries in BERT’s vocabulary. A high probability can still lead to a wrong guess.</p>
+  <h3>3. Use the new context</h3>
+  <p><strong>Predict text</strong> fills the highlighted mask, then scores all remaining masks again. By default it picks the most confident prediction first. Choose a different mask to change the order, or fill one at a time. Compare the result with the original when the last mask is filled.</p>
+  <p>With every word hidden, the model has little context and may repeat itself. Try leaving a few words visible.</p>
   <details>
-    <summary>Where do the weights come from?</summary>
-    <p>The value ᾱₜ is the squared signal weight. Our simplified cosine schedule sets ᾱₜ = cos²(πt / 2,000). The squared signal and noise weights add to 1. At step 1,000, the signal weight is exactly zero.</p>
-    <p>See <a href="https://arxiv.org/pdf/2006.11239#page=2" target="_blank" rel="noopener">Ho et al., equation 4 ↗</a> and <a href="https://proceedings.mlr.press/v139/nichol21a/nichol21a.pdf#page=4" target="_blank" rel="noopener">Nichol &amp; Dhariwal, section 3.2 ↗</a>.</p>
+    <summary>How close is this to a diffusion language model?</summary>
+    <p>This is a simplified demonstration of <a href="https://arxiv.org/abs/2406.07524">masked diffusion</a>. It uses a pretrained <a href="https://aclanthology.org/N19-1423/">masked language model</a> as the denoiser. BERT Mini was trained to predict hidden tokens. A dedicated diffusion model trains across different noise levels and can sample many positions in parallel.</p>
+    <p>We use a fixed mask count and take the top guess at one position per step. See <a href="https://arxiv.org/pdf/2409.02908#page=4">Zheng et al.</a> on masking and <a href="https://arxiv.org/pdf/2502.09992#page=5">Nie et al.</a> on confidence-based decoding.</p>
+    <p>Google BERT Mini, quantized for this demo. <a id="license" href="{{ url_for('static', filename='bert-LICENSE.txt') }}">Apache 2.0 license</a>.</p>
   </details>
 </dialog>
 {% endblock %}
