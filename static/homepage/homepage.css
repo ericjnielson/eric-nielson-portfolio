@@ -55,7 +55,7 @@ img { display: block; width: 100%; height: auto; }
 .convergence-stage { position: relative; display: grid; justify-items: center; gap: 23px; padding: 36px 14px 38px; }
 .convergence-canvas { display: none; pointer-events: none; }
 .convergence-intro { text-align: center; }
-.hero-title { color: var(--ink); font: 600 clamp(42px, 7.5vw, 115px)/.88 var(--display); letter-spacing: -.079em; text-transform: uppercase; }
+.hero-title { color: var(--ink); font: 600 clamp(42px, min(7.5vw, 14svh), 115px)/.88 var(--display); letter-spacing: -.079em; text-transform: uppercase; }
 .hero-title span { display: block; }
 .hero-title span:last-child { color: #dce4ff; }
 .role { margin-top: 24px; color: var(--muted); font-size: clamp(12px, 1.35vw, 16px); line-height: 1.45; }
@@ -69,19 +69,19 @@ img { display: block; width: 100%; height: auto; }
 .convergence-hint, .convergence-chapter, .marker-label, .marker-leader { display: none; }
 .convergence-anchor { position: absolute; top: 34%; width: 1px; height: 1px; pointer-events: none; scroll-margin: 0; outline: 0; }
 
-.convergence.is-enhanced { --circle: min(calc(100vw - 92px), 49svh, 430px); height: calc(var(--scene-height) + var(--scroll-distance)); }
+.convergence.is-enhanced { --circle: min(calc(100vw - 56px), clamp(314px, 49svh, 430px)); height: calc(var(--scene-height) + var(--scroll-distance)); }
 .is-enhanced .convergence-stage { position: sticky; top: 0; display: block; height: var(--scene-height); padding: 0; }
 .is-enhanced .convergence-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 .is-enhanced .convergence-intro { position: absolute; inset: 45.5% auto auto 50%; width: min(calc(100% - 52px), 730px); transform: translate(-50%, -45%); opacity: var(--intro-opacity, 1); pointer-events: none; }
-.is-enhanced .convergence-chapter { display: block; position: absolute; inset: var(--center) auto auto 50%; width: min(316px, 64vw); transform: translate(-50%, -50%); text-align: center; opacity: var(--chapter-opacity, 0); pointer-events: none; }
-.convergence-chapter h2 { color: var(--ink); font: 600 clamp(21px, 3.1vw, 35px)/1.07 var(--display); letter-spacing: -.045em; text-wrap: balance; }
-.chapter-note { color: #d5d7e3; margin: 8px auto 0; max-width: 40ch; font-size: clamp(12px, 1.25vw, 15px); line-height: 1.44; text-wrap: pretty; }
+.is-enhanced .convergence-chapter { display: block; position: absolute; inset: var(--center) auto auto 50%; width: min(316px, 64vw, var(--circle) * .76); transform: translate(-50%, -50%); text-align: center; opacity: var(--chapter-opacity, 0); pointer-events: none; }
+.convergence-chapter h2 { color: var(--ink); font: 600 clamp(21px, min(3.1vw, 4svh), 35px)/1.07 var(--display); letter-spacing: -.045em; text-wrap: balance; }
+.chapter-note { color: #d5d7e3; margin: 8px auto 0; max-width: 40ch; font-size: clamp(12px, min(1.25vw, 1.85svh), 15px); line-height: 1.44; text-wrap: pretty; }
 .chapter-kicker, .summary-category { color: var(--stream-accent, var(--accent)); font-size: 12px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; }
 .chapter-kicker { margin-bottom: 9px; }
 .convergence-chapter h2, .convergence-chapter p { text-shadow: 0 0 5px var(--bg), 0 0 10px var(--bg), 0 0 18px var(--bg); }
 .is-enhanced .marker-label, .is-enhanced .marker-leader { display: block; position: absolute; z-index: 1; inset: 0 auto auto 0; opacity: var(--marker-opacity, 0); pointer-events: none; }
-.marker-label { width: max-content; max-width: min(175px, 48vw); padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--stream-accent, var(--accent)) 48%, var(--line)); border-radius: 4px; background: #18181d; color: var(--stream-accent, var(--accent)); font: 650 clamp(12px, 1.35vw, 17px)/1.15 var(--display); letter-spacing: -.013em; transform: translate(var(--label-x, 0px), var(--label-y, 0px)); }
-.marker-leader { width: var(--leader-length, 0px); height: 1px; background: var(--stream-accent, var(--accent)); transform-origin: left center; transform: translate(var(--leader-x, 0px), var(--leader-y, 0px)) rotate(var(--leader-angle, 0rad)); }
+.marker-label { width: max-content; max-width: min(175px, 48vw); padding: 5px 9px; border: 1px solid color-mix(in srgb, var(--stream-accent, var(--accent)) 48%, var(--line)); border-radius: 4px; background: #18181d; color: var(--stream-accent, var(--accent)); font: 650 clamp(12px, min(1.35vw, 2svh), 17px)/1.15 var(--display); letter-spacing: -.013em; transform: translate(var(--label-x, 0px), var(--label-y, 0px)); }
+.is-enhanced .marker-leader { opacity: calc(var(--marker-opacity, 0) * var(--leader-opacity, 1)); width: var(--leader-length, 0px); height: 1px; background: var(--stream-accent, var(--accent)); transform-origin: left center; transform: translate(var(--leader-x, 0px), var(--leader-y, 0px)) rotate(var(--leader-angle, 0rad)); }
 .is-enhanced .orbit { position: absolute; inset: var(--center) auto auto 50%; transform: translate(-50%, -50%); border-color: transparent; box-shadow: none; background: none; pointer-events: none; }
 .is-enhanced .orbit-proof { opacity: var(--proof-opacity, 0); }
 .is-enhanced .convergence-hint { display: flex; flex-wrap: wrap; gap: 0 14px; justify-content: center; align-items: center; margin-top: 11px; opacity: var(--hint-opacity, 1); }
