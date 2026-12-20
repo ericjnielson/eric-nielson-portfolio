@@ -1,53 +1,54 @@
 # Text Diffusion Lab
 
-Open `/diffusion-lab` from the portfolio’s Projects list. The lab uses a real masked language model to predict missing words in English text. It runs in a browser worker. The site serves the model as a static file and receives no sentence data.
+The portfolio links to `/diffusion-lab`. Enter a prompt and choose **Generate**. The prompt remains fixed and every answer position begins as a mask. Pause, move one step at a time, or use the slider to review earlier passes. Select a position in the strip under the answer to inspect its scores.
 
-## Try it
+**Play from noise** replays an actual recorded run. This path works without the model download. Editing the prompt or length clears that example. A failed live run reports an error and offers a retry.
 
-1. Enter a sentence and choose **Add noise**. The lab replaces one word at a time with a mask. Pause, drag the slider or click individual words to control what the model can see.
-2. Select a mask to compare five likely words. **Fill with…** inserts one prediction. **Predict text** fills the current selection, then takes the most confident remaining guess on each pass.
-3. Compare predictions with the original text. Restore the masks and choose a different starting position to see whether the order matters.
-4. Enter a blank using three underscores, or choose **Predict the next word** after typing a phrase. These blanks have no original answer and do not count toward the match score.
+## A real run
 
-For example, the opening sentence gives these results with the bundled model. Each prediction becomes context for the next one.
+The recorded prompt is “Why is the sky blue? Answer in one sentence.” The first few positions changed as follows.
 
-| Visible input | Top prediction | Probability |
-| --- | --- | ---: |
-| She opened the ___ and stepped ___ the room. | door | 88.8% |
-| She opened the door and stepped ___ the room. | into | 76.0% |
+| Pass | Beginning of the response | New positions | Masks left |
+| --- | --- | --- | --- |
+| 0 | □ □ □ □ □ □ □ □ □ □ □ | None | 32 |
+| 1 | The □ is □ □ □ □ □ □ □ □ | 1, 3 | 30 |
+| 2 | The sky is blue □ □ □ □ □ □ □ | 2, 4 | 28 |
+| 3 | The sky is blue because □ □ □ □ □ the | 5, 11 | 26 |
+| 4 | The sky is blue because sunlight □ □ scattered □ the | 6, 9 | 24 |
 
-Change “the” before the first blank to “her” and inspect that blank again. The model now favors “eyes”.
+At position 6 the leading prediction changed from “to” on pass 3 to “sunlight” on pass 4. The new context changed the scores. The model can use context to the left and right of a mask.
 
-## How the calculation works
+## Model and math
 
-**Forward masking.** The lab shuffles the positions of the original words once and hides the first *k* of *N*. This makes the slider reversible. The fraction hidden is *k/N*. With a uniform shuffle, that is also a word’s marginal chance of being hidden. Explicit blanks, handpicked masks and the starting examples are deliberate selections. Numbers and punctuation remain visible. See [Zheng et al., section 3.1](https://arxiv.org/pdf/2409.02908#page=4).
+The worker loads [Liquid AI’s instruction-tuned masked diffusion model](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion) through [q8 ONNX export by kucukkanat](https://huggingface.co/kucukkanat/LFM2.5-Encoder-350M-Diffusion-ONNX/tree/ef1849c795f2187d2c456d0741a3c00e619fd3f1). See the [LFM Open License](https://huggingface.co/LiquidAI/LFM2.5-Encoder-350M-Diffusion/blob/main/LICENSE). The repository contains the sampler, display code and a small recorded trace. The weights stay on Hugging Face.
 
-**Prediction.** Before inference, every hidden word is replaced with a single null, regardless of its length or spelling. The worker uses uncased WordPiece for visible text and one BERT mask token per null. BERT scores possible tokens in both left and right context. We restrict output to the 21,745 standalone vocabulary entries matching `^[a-z]+$`. Softmax normalizes the scores across that entire set, including the words outside the top five.
+1. The tokenizer wraps the user text in the checkpoint’s question and answer template. The worker appends 16, 32 or 64 copies of mask ID 16. This initial uncertainty is the discrete noise. Choosing the same prompt and length is usually deterministic.
+2. A bidirectional forward pass covers the full prompt and answer. The sampler considers open positions in the first unfinished block of 16. At each one it excludes the mask and the untrained alignment rows above ID 64,401. The other 64,401 IDs include punctuation, formatting and padding.
+3. For one position let `m = max(z)`, where `z` is its vector of allowed logits. Compute `Z = Σⱼ exp(zⱼ − m)`, then `pᵢ = exp(zᵢ − m) / Z`. The largest weight is 1, so the top token has probability `1 / Z`. For “sunlight” at step 4, `Z ≈ 2.42931`, giving about 41.2%. The five displayed probabilities and the remainder use the full denominator.
+4. Rank positions by their best token probability. Keep the winner and the best nonadjacent position, falling back to a neighbor when necessary. Both guesses use the same model pass. The fixed pair schedule is a teaching choice inspired by the [export’s block sampler](https://github.com/kucukkanat/lfm-encoders). It makes each pass comparable and can yield different text from the upstream defaults.
+5. Recompute scores using the new tokens. The displayed noise fraction is the number of masks divided by the original response capacity. Once a block is complete, stop if the decoded prefix contains an end marker. The final answer hides padding and text from the first end marker onward. The map preserves those decisions. Later unused slots remain masked.
 
-$$
-P(w_i \mid x_{\rm visible}) = \frac{\exp(z_i)}{\sum_{j \in V} \exp(z_j)}
-$$
+The browser records every scored position’s five leading candidates, raw scores, softmax denominator and the positions selected at each step. Rewinding shows earlier states of that run. Confidence measures the model’s preference for a token. A confident answer can still be wrong. Short answers may repeat words, contain mistakes or end abruptly at the length limit.
 
-**Iterative filling.** After each prediction the worker scores the remaining masks from scratch. Matching uses the original text only for evaluation and ignores case. Full masking removes nearly all context and can produce repetitive sequences. Uncommon names, contractions and words that require multiple tokens may be impossible to recover exactly.
+## Deployment
 
-This is a teaching example of [masked diffusion](https://arxiv.org/abs/2406.07524) with a pretrained [BERT masked language model](https://aclanthology.org/N19-1423/) as the denoiser. The deterministic one-word updates illustrate [confidence-based decoding](https://arxiv.org/pdf/2502.09992#page=5). BERT Mini was not trained with a diffusion objective. Dragging the slider backward restores the input. Only prediction controls use the model to fill blanks.
+Both Flask entry points render the same Jinja template. The existing GitHub workflow deploys the portfolio to Cloud Run on pushes to `main`. No new Python inference dependency, API key, GPU service or model file in the Docker image is needed for this lab.
 
-## Model and attribution
-
-[Google BERT Mini](https://huggingface.co/google/bert_uncased_L-4_H-256_A-4/tree/387825ce42dbb39b87911cdf8e383ee3b25184f8) has four encoder layers, four attention heads and hidden size 256. The model and vocabulary are distributed under the [Apache 2.0 license](../static/bert-LICENSE.txt). The upstream PyTorch checkpoint SHA-256 is `01671831dfec6818302153919efbfd6ee4ad91dd9fba7f3649bdd6cb7b0f16e4`.
-
-The lab’s modified [bundle](../static/bert-mini-v1.bin) omits the pooler and next-sentence classifier. Each matrix row uses signed 8-bit values with a floating-point scale equal to its maximum absolute value divided by 127. Biases and layer normalization parameters remain 32-bit floats. The decoder shares the input token embeddings. The unmodified vocabulary, provenance and shapes are in the bundle header. The distributed file is 11,796,016 bytes. There is no runtime model service or API key.
-
-## Run locally
-
-With Python 3.11 or 3.12 at the repository root, run these commands to serve the lab through `main.py` without starting the other models.
+For a static host such as GitHub Pages, build a standalone page from the repository root in an environment with Python 3 and Jinja2.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install flask flask-cors python-dotenv
-.venv/bin/python -m flask --app main:app run --port 5193
+python3 scripts/build_diffusion_lab.py dist/diffusion-lab/index.html
 ```
 
-Open [the local lab](http://127.0.0.1:5193/diffusion-lab). The full application also registers the route in `app.py`.
+Publish the resulting directory under the desired project path. The single HTML file embeds the example, UI, fonts, worker and sampler. Navigation points back to the portfolio. This build command has no deployment side effects.
 
-Run `node --test tests/text-*.test.mjs` with Node 20 or newer. The tests exercise masking, the tokenizer, numerical stability, hidden answers, the bundled transformer and reference probabilities. No npm packages are required.
+Live inference uses Transformers.js 4.3.2 and ONNX Runtime Web in a single-threaded WebAssembly worker. The browser fetches runtime files from jsDelivr and the tokenizer and model from Hugging Face when **Generate** is pressed. The model file is 423,745,989 bytes. Budget about 430 MB for the model and tokenizer plus runtime assets. Browsers may cache files. A desktop browser with several GB of available memory is recommended. The prompt is passed to the worker on the visitor’s device. The lab does not send it to an inference API. A restrictive content security policy must permit these downloads, workers and WebAssembly. The single-file export also uses inline, blob and data resources.
+
+## Verification
+
+```sh
+node --test tests/diffusion-*.test.mjs
+python3 -m unittest discover -s tests
+```
+
+For a browser smoke test, replay the example with the network disabled. Check the numbers in the table above and inspect the softmax breakdown. With networking enabled, generate a different response, pause after one step, advance and rewind. Stop an active pass and verify no additional tokens appear. A short prompt such as “What is the capital of France?” can end before the selected response capacity.

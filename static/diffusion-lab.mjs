@@ -1,359 +1,362 @@
-import { Sentence } from './text-diffusion.mjs';
+import example from './diffusion-example.mjs';
 
-const el = id => document.getElementById(id);
-const input = el('sentence');
-const slider = el('step');
-const passage = el('passage');
-const samples = [
-  ['She opened the door and stepped into the room.', [4, 7]],
-  ['She poured a cup of tea and sat by the window.', [6, 11]],
-  ['The United States Air Force was founded in 1947.', [3, 5]],
-  ['He closed his eyes and took a deep breath.', [3, 8]],
-  ['The book was published in the United Kingdom.', [4, 8]],
-];
-const percent = p => p > 0 && p < .0005 ? '<0.1%' : (100 * p).toFixed(1) + '%';
-const plural = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many);
-const playPath = el('add-icon').getAttribute('d');
-const predictPath = el('predict-icon').getAttribute('d');
-const pausePath = 'M7 5h3v14H7ZM14 5h3v14h-3Z';
+const $ = id => document.getElementById(id);
+const write = (id, value) => { $(id).textContent = value; };
+const prompt = $('prompt'), length = $('size'), range = $('step');
+const initialNote = $('download').textContent;
+const percent = p => p > 0 && p < .0005 ? '<0.1%' : (p * 100).toFixed(1) + '%';
+const position = i => String(i + 1).padStart(2, '0');
+const tokenName = s => s === '<|pad|>' ? 'PAD' : s === '<|im_end|>' ? 'END'
+  : s.trim() || s.replaceAll('\n', '↵').replaceAll(' ', '␣').replaceAll('\t', '⇥') || '∅';
+const rowAt = (frame, slot) => frame.rows.find(r => r.slot === slot);
+const pausePath = 'M5 4h5v16H5ZM14 4h5v16h-5Z';
+const playPath = $('play-icon').getAttribute('d');
+const arrowPath = $('generate-icon').getAttribute('d');
 
-let sentence, worker, timer, pending;
-let sample = 0, request = 0, busy = false, ready = false, failed = false;
-let rows = [], selected = null, mode = 'idle';
-const current = () => rows.find(row => row.index === selected);
-const valid = () => sentence.slots.length > 0 && sentence.slots.length <= 24;
+let run, step, selected, playing, timer, worker, loading, waiting, autoFollow;
+let failure = '', progress = 0, preview = false;
+const busy = () => loading || waiting;
+const finished = () => run.frames.at(-1)?.answer !== undefined;
+const live = () => run.mode === 'live' && !failure && !finished();
 
-// Keep a single inference in flight. While the slider moves, replace queued
-// work with the latest context and never apply a stale worker response.
-function flush() {
-  if (!ready || busy || !pending) return;
-  busy = true;
-  worker.postMessage(pending);
-  pending = null;
+function reset(data, mode) {
+  clearTimeout(timer);
+  playing = waiting = autoFollow = loading = preview = false;
+  step = progress = 0;
+  selected = -1;
+  failure = '';
+  run = {...data, mode};
 }
 
-function failure(error) {
-  console.error('Could not run BERT Mini', error?.message || error);
-  worker.terminate();
-  failed = true;
-  ready = busy = false;
-  stop();
-  draw();
+function seeExample(intro = false) {
+  reset(example, 'example');
+  length.value = example.size;
+  prompt.value = example.prompt;
+  resize();
+  preview = intro;
+  if (intro) show(4);
+  else { show(0); play(); }
 }
 
-function startModel() {
-  failed = false;
+function resize() {
+  prompt.style.height = 'auto';
+  prompt.style.height = prompt.scrollHeight + 'px';
+}
+
+function edit() {
+  if (live()) return;
+  resize();
+  reset({prompt: prompt.value, size: Number(length.value), frames: []}, 'draft');
+  show(0);
+}
+
+function show(n, slot) {
+  step = n;
+  selected = slot ?? run.frames[n - 1]?.accepted[0] ?? -1;
+  paint();
+  const answer = run.frames[n - 1]?.answer;
+  write('announce', answer !== undefined ? 'Answer. ' + answer : `Step ${n}. ${run.size - n * 2} masks left.`);
+}
+
+function pause() {
+  clearTimeout(timer);
+  playing = autoFollow = preview = false;
+  controls();
+}
+
+function play() {
+  if (preview || (step === run.frames.length && !live())) show(0);
+  playing = autoFollow = true;
+  preview = false;
+  schedule();
+}
+
+function schedule() {
+  clearTimeout(timer);
+  if (step === run.frames.length && !live()) playing = false;
+  if (playing && !busy()) timer = setTimeout(advance, step === run.frames.length ? 350 : 1150);
+  controls();
+}
+
+function advance() {
+  if (step < run.frames.length) show(step + 1);
+  else if (live() && !busy()) {
+    waiting = autoFollow = true;
+    worker.postMessage({type: 'next'});
+  }
+  schedule();
+}
+
+function stopWorker() {
+  worker?.terminate();
+  worker = null;
+  loading = waiting = playing = autoFollow = false;
+  clearTimeout(timer);
+}
+
+function failed(phase) {
+  stopWorker();
+  failure = phase === 'loading'
+    ? 'Check your connection and allow Hugging Face and jsDelivr. Try a desktop browser with several GB of free memory.'
+    : 'Try a shorter prompt or 16 tokens on a desktop browser with more available memory.';
+  write('announce', failure);
+  paint();
+}
+
+function receive({data}) {
+  if (data.type === 'error') return failed(data.phase);
+  if (data.type === 'loading') {
+    progress = data.percent;
+    emptyPanel();
+    return;
+  }
+  if (data.type === 'ready') {
+    loading = false;
+    run.offset = data.offset;
+    paint();
+    return schedule();
+  }
+  if (data.type === 'frame') {
+    waiting = false;
+    run.frames.push(data.frame);
+    if (autoFollow) show(run.frames.length);
+    else paint();
+    schedule();
+  }
+}
+
+function generate(e) {
+  e.preventDefault();
+  if (live()) {
+    stopWorker();
+    run.mode = 'stopped';
+    write('announce', 'Generation stopped.');
+    paint();
+    return;
+  }
+  if (!prompt.value.trim()) return;
+  reset({prompt: prompt.value.trim(), size: Number(length.value), frames: []}, 'live');
+  playing = loading = autoFollow = true;
+  show(0);
   try {
-    worker = new Worker(new URL('./text-worker.mjs', import.meta.url), { type: 'module' });
-  } catch (error) {
-    console.error('Model worker unavailable', error);
-    failed = true;
-    draw();
-    return;
-  }
-  worker.onerror = failure;
-  worker.onmessage = ({ data }) => {
-    if (data.error) return failure(data.error);
-    if (data.ready) {
-      ready = true;
-      flush();
-      draw();
-      return;
+    if (!worker) {
+      worker = new Worker(new URL('./diffusion-worker.mjs', import.meta.url), {type: 'module'});
+      worker.onmessage = receive;
+      worker.onerror = () => failed(loading ? 'loading' : 'inference');
     }
-    busy = false;
-    if (data.id === request) {
-      rows = data.rows;
-      if (!current()) selected = rows.reduce((a, b) => a.top[0].probability >= b.top[0].probability ? a : b).index;
-      draw();
-      if (mode === 'predict') schedulePrediction();
-    }
-    flush();
-  };
-  worker.postMessage({ init: true });
-  draw();
+    worker.postMessage({type: 'start', prompt: run.prompt, size: run.size});
+  } catch { failed('loading'); }
 }
 
-function refresh(focus = null) {
-  request++;
-  rows = [];
-  selected = focus;
-  pending = valid() && sentence.masked.size ? { id: request, parts: sentence.context() } : null;
-  flush();
-  draw();
+function controls() {
+  const active = live();
+  const last = run.frames.length;
+  const canPlay = last > 0 || active;
+  write('example', run.mode === 'example' ? 'New prompt' : 'Example');
+  $('example').hidden = active;
+  prompt.readOnly = length.disabled = $('example').disabled = active;
+  $('generate').disabled = !prompt.value.trim();
+  write('generate-label', active ? 'Stop' : failure ? 'Retry' : 'Generate');
+  $('generate-icon').setAttribute('d', active ? 'M5 5h14v14H5Z' : arrowPath);
+  write('download', failure ? 'Generation failed. Retry or play the example.' :
+    worker && !loading ? 'Model ready · Your prompt stays in this browser' : initialNote);
+  $('play').disabled = !canPlay || loading;
+  $('play-icon').setAttribute('d', playing ? pausePath : playPath);
+  write('play-label', playing ? 'Pause' : preview ? 'Play from noise' :
+    step === last && last && !active ? 'Replay' : 'Play');
+  $('back').disabled = !step;
+  $('forward').disabled = step === last && (!active || busy());
+  range.max = active ? run.size / 2 : last || run.size / 2;
+  range.value = step;
+  range.disabled = !last;
+  range.style.setProperty('--progress', (step / Number(range.max)) * 100 + '%');
+  write('end-label', !finished() && last && !active ? 'Last step' : 'Answer');
+  const total = Number(range.max);
+  range.setAttribute('aria-valuetext', `Step ${step} of ${total}`);
+  write('fraction', `Step ${step} / ${total}`);
+  const status = failure ? 'Run failed' : loading ? 'Loading model' :
+    run.mode === 'example' ? 'Recorded example' : run.mode === 'draft' ? 'Ready to generate' :
+    run.mode === 'stopped' ? 'Stopped' : active ? (playing || waiting ? 'Generating' : 'Paused') : 'Your run';
+  write('state', status);
+  $('state').toggleAttribute('data-active', run.mode === 'live' && !failure);
 }
 
-function stop() {
-  clearTimeout(timer);
-  mode = 'idle';
+function emptyPanel() {
+  $('predictions').hidden = true;
+  $('empty-results').hidden = false;
+  $('load-progress').hidden = !loading;
+  $('load-progress').value = progress;
+  const heading = failure ? 'Could not run the model' :
+    loading ? (progress === 100 ? 'Preparing model…' : progress ? `Loading weights · ${progress}%` : 'Loading model…') :
+    run.mode === 'stopped' ? 'Generation stopped' : 'All positions masked';
+  write('empty-heading', heading);
+  write('empty-description', failure || (loading ?
+    'First use downloads the model. Your browser may cache it for future runs.' :
+    run.mode === 'draft' || !run.frames.length && !live() ?
+    'Press Generate to run your prompt, or Example to replay a recorded response.' :
+    'The prompt stays fixed. The first pass will score every gap in the first 16 positions.'));
 }
 
-function fitInput() {
-  input.style.height = 'auto';
-  input.style.height = input.scrollHeight + 'px';
+function inspect(n, slot) {
+  pause();
+  show(n, slot);
+  $('slots').children[slot]?.focus({preventScroll: true});
 }
 
-function load(text, initial = []) {
-  fitInput();
-  stop();
-  sentence = new Sentence(text, initial);
-  refresh();
-}
-
-function showSample(index) {
-  sample = index;
-  input.value = samples[index][0];
-  load(input.value, samples[index][1]);
-}
-
-function changeNoise(value) {
-  sentence.setNoise(value);
-  refresh();
-}
-
-function addNoise() {
-  if (mode === 'add') {
-    stop();
-    draw();
-    return;
-  }
-  stop();
-  mode = 'add';
-  function advance() {
-    const next = sentence.hiddenWords + 1;
-    if (next === sentence.order.length) stop();
-    changeNoise(next);
-    if (mode === 'add') timer = setTimeout(advance, 820);
-  }
-  advance();
-}
-
-function fill() {
-  const row = current();
-  if (!row) return;
-  sentence.fill(row);
-  const last = sentence.history.at(-1);
-  el('announce').textContent = 'Predicted ' + last.word + ' at ' + percent(last.probability) + '. ' +
-    plural(sentence.masked.size, 'mask') + ' remaining.';
-  if (!sentence.masked.size) stop();
-  refresh();
-}
-
-function schedulePrediction() {
-  clearTimeout(timer);
-  timer = setTimeout(fill, 1150);
-}
-
-function predict() {
-  if (mode === 'predict') {
-    stop();
-    draw();
-    return;
-  }
-  stop();
-  mode = 'predict';
-  if (!sentence.masked.size) {
-    if (sentence.history.length) sentence.restore();
-    else sentence.setNoise(Math.max(1, Math.round(sentence.order.length / 4)));
-    refresh();
-  } else {
-    draw();
-    if (current()) schedulePrediction();
-  }
-}
-
-function choose(index) {
-  stop();
-  selected = index;
-  draw();
-}
-
-function drawPassage() {
-  const { slots, masked, history, gaps } = sentence;
-  const count = masked.size;
-  el('state').textContent = mode === 'add' ? 'Adding noise' : mode === 'predict' ? 'Predicting' :
-    !valid() ? 'Your text' : count ? 'Masked text' : history.length ? 'Predicted text' : 'Clean text';
-  el('state').toggleAttribute('data-active', !!history.length || mode === 'predict');
-  el('remaining').textContent = valid() ? count + ' of ' + slots.length + ' masked' : '';
-  const keepFocus = passage.contains(document.activeElement) ? document.activeElement.dataset.index : undefined;
+function response(frame) {
+  const slots = $('slots'), passage = $('passage');
+  slots.replaceChildren();
   passage.replaceChildren();
-  passage.classList.toggle('long', slots.length > 13 || count > 6 || input.value.length > 82);
-  if (!valid()) {
-    const prompt = document.createElement('span');
-    prompt.className = 'message';
-    prompt.textContent = slots.length ? 'Use 24 words or fewer.' : 'Type a sentence to get started.';
-    passage.append(prompt);
-  } else {
-    const active = selected ?? [...masked][0];
-    sentence.context().forEach((text, index) => {
-      if (!slots.includes(index)) return passage.append(text);
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.index = index;
-      const number = slots.indexOf(index) + 1;
-      if (text === null) {
-        button.className = 'mask';
-        button.textContent = '[MASK]';
-        button.setAttribute('aria-pressed', String(index === active));
-        button.setAttribute('aria-label', 'Inspect [MASK] at word ' + number);
-      } else {
-        const guess = history.some(entry => entry.index === index);
-        button.className = guess ? 'token guessed' : 'token';
-        button.textContent = guess && number === 1 ? text[0].toUpperCase() + text.slice(1) : text;
-        button.setAttribute('aria-label', 'Mask ' + button.textContent + ', word ' + number);
-      }
-      passage.append(button);
-      if (String(index) === keepFocus) button.focus({ preventScroll: true });
-    });
+  const tokens = Array(run.size).fill(null);
+  for (let n = 1; n <= step; n++) {
+    const f = run.frames[n - 1];
+    for (const i of f.accepted) tokens[i] = {at: n, value: rowAt(f, i).top[0].token};
   }
-  const all = count === slots.length && count > 0;
-  el('hint').textContent = !valid() ? 'Use up to 24 words in English.' :
-    all ? 'All words are hidden. With so little context, guesses may repeat.' :
-    history.length ? 'Green words are predictions. Select one to hide it again.' :
-    'Select a word to hide it, or type ___ for a blank.';
-  slider.max = String(sentence.order.length || 1);
-  slider.value = sentence.hiddenWords;
-  slider.style.setProperty('--progress', (100 * slider.value / slider.max) + '%');
-  slider.disabled = !valid() || !sentence.order.length;
-  el('start-label').textContent = gaps.length ? 'Your input' : 'Clean text';
-  el('fraction').textContent = valid() ? Math.round(100 * count / slots.length) + '% masked' : '';
-}
+  const complete = frame?.answer !== undefined;
+  const left = run.size - step * 2;
+  write('remaining', complete ? (left ? `${left} unused` : 'Answer complete') : `${left} / ${run.size} masked`);
+  passage.classList.toggle('long', step > 9);
+  if (complete) passage.textContent = frame.answer || 'No text before the end marker. Try another prompt.';
+  const visible = step === 0 ? 16 : (frame.block + 1) * 16;
+  for (const [i, token] of tokens.entries()) {
+    const current = token?.at === step;
+    const active = frame && rowAt(frame, i);
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    bar.className = token ? (current ? 'new' : 'old') : (complete ? 'unused' : '');
+    bar.disabled = !token && !active;
+    bar.setAttribute('aria-pressed', String(i === selected));
+    bar.title = `Position ${i + 1} · ` + (token ? `${tokenName(token.value)} · Step ${token.at}` : complete ? 'Unused' : 'Masked');
+    bar.setAttribute('aria-label', bar.title);
+    bar.onclick = () => inspect(token?.at ?? step, i);
+    slots.append(bar);
 
-function drawButtons() {
-  el('add').disabled = !valid() || sentence.hiddenWords === sentence.order.length;
-  el('predict').disabled = !valid() || failed;
-  el('reset').disabled = !input.value;
-  el('add-icon').setAttribute('d', mode === 'add' ? pausePath : playPath);
-  el('predict-icon').setAttribute('d', mode === 'predict' ? pausePath : predictPath);
-  el('add-label').textContent = mode === 'add' ? 'Pause' : 'Add noise';
-  el('predict-label').textContent = mode === 'predict' ? 'Pause' : 'Predict text';
-  el('model').toggleAttribute('data-offline', !ready);
-}
-
-function prompt(heading, description) {
-  el('empty-results').hidden = false;
-  el('empty-heading').textContent = heading;
-  el('empty-description').textContent = description;
-  el('retry').hidden = !failed;
-}
-
-function showResult() {
-  el('finished').hidden = false;
-  const known = sentence.history.filter(record => record.original !== null);
-  const matched = known.filter(record => record.original.toLowerCase() === record.word).length;
-  el('match').textContent = known.length ? matched + ' of ' + known.length + ' matched' : 'Text predicted';
-  el('match-summary').textContent = known.length ? 'Compare the guesses with your original words. Capitalization is ignored.' :
-    'You supplied blanks, so there are no original words to score.';
-  el('answers').replaceChildren();
-  for (const { original, word, probability } of sentence.history) {
-    const row = el('answers').insertRow();
-    row.insertCell().textContent = original ?? 'Blank';
-    const prediction = row.insertCell();
-    prediction.textContent = word;
-    prediction.classList.toggle('different', !!original && original.toLowerCase() !== word);
-    row.insertCell().textContent = percent(probability);
+    if (complete || i >= visible) continue;
+    const span = document.createElement('span');
+    if (token) {
+      span.textContent = token.value.replaceAll('<|pad|>', '').replaceAll('<|im_end|>', '');
+      if (current) span.classList.add('new');
+    } else {
+      span.classList.add('mask');
+      span.setAttribute('role', 'img');
+      span.setAttribute('aria-label', 'mask');
+    }
+    if (i === selected) span.classList.add('focus');
+    passage.append(span);
+  }
+  if (!complete && visible < run.size) {
+    const more = document.createElement('span');
+    more.className = 'more';
+    more.textContent = '+' + (run.size - visible);
+    more.title = 'Masks in later blocks';
+    passage.append(more);
   }
 }
 
-function drawScores() {
-  for (const id of ['predictions', 'finished', 'empty-results', 'append']) el(id).hidden = true;
-  if (failed) return prompt('Could not load BERT Mini', 'Try loading the model again. Your text stays on this device.');
-  if (!valid()) return prompt('Waiting for text', 'Try a short English sentence with a word you want the model to predict.');
-  if (!sentence.masked.size) {
-    if (sentence.history.length) return showResult();
-    el('append').hidden = sentence.slots.length >= 24 || input.value.length + 4 > input.maxLength;
-    return prompt('Which word should I predict?', 'Select a word to mask it, or press Predict text to hide and predict a few words automatically.');
-  }
-  if (!ready) return prompt('Loading BERT Mini…', 'The language model runs on this device.');
-  const row = current();
-  if (!row) return prompt('Scoring words…', 'Reading the visible context on both sides of each mask.');
-  el('predictions').hidden = false;
-  el('focus-word').textContent = 'Word ' + (sentence.slots.indexOf(row.index) + 1) + ' of ' + sentence.slots.length;
-  el('prev').disabled = el('next').disabled = rows.length === 1;
-  el('choices').replaceChildren();
-  for (const { word, probability } of row.top) {
+function predictions(frame, row) {
+  $('empty-results').hidden = true;
+  $('predictions').hidden = false;
+  const accepted = frame.accepted.includes(row.slot);
+  write('focus-word', `Position ${position(row.slot)} · ${accepted ? 'Chosen' : 'Still masked'}`);
+  $('choices').replaceChildren();
+  $('values').replaceChildren();
+  let other = 1;
+  const best = row.top[0];
+  for (const {p, token, id, z} of row.top) {
     const item = document.createElement('li');
-    const label = document.createElement('b');
-    label.textContent = word;
+    const name = document.createElement('b');
+    name.textContent = tokenName(token);
+    name.title = `Token ${id} · ${JSON.stringify(token)}`;
     const bar = document.createElement('i');
-    bar.style.setProperty('--value', probability * 100 + '%');
-    const value = document.createElement('span');
-    value.textContent = percent(probability);
-    item.append(label, bar, value);
-    el('choices').append(item);
+    bar.style.setProperty('--value', p * 100 + '%');
+    const number = document.createElement('span');
+    number.textContent = percent(p);
+    item.append(name, bar, number);
+    $('choices').append(item);
+    other -= p;
+    const tr = $('values').insertRow();
+    for (const cell of [name.textContent, z.toFixed(4), Math.exp(z - best.z).toFixed(5), number.textContent]) {
+      tr.insertCell().textContent = cell;
+    }
   }
-  el('other').textContent = percent(row.other);
-  el('one-label').textContent = 'Fill with “' + row.top[0].word + '”';
+  write('other', percent(Math.max(0, other)));
+  const rank = frame.rows.filter(r => r.top[0].p > best.p || r.top[0].p === best.p && r.slot < row.slot).length + 1;
+  const previous = step > 1 && rowAt(run.frames[step - 2], row.slot)?.top[0];
+  const before = previous ? `In the last step, “${tokenName(previous.token)}” led at ${percent(previous.p)}. ` : '';
+  const why = accepted ? `“${tokenName(best.token)}” now ranks ${rank} of ${frame.rows.length} across open positions.` :
+    Math.abs(row.slot - frame.accepted[0]) === 1 ? 'This position neighbors the first pick, so it waits.' :
+    `Position ${row.slot + 1} ranked ${rank} of ${frame.rows.length}. Other positions took priority.`;
+  write('decision', before + why);
+  write('caption', `Step ${step} · Position ${selected + 1} · Top 5 of 64,401`);
+  write('calculation', `For “${tokenName(best.token)}”, exp(${best.z.toFixed(4)} − ${best.z.toFixed(4)}) = 1. The weights sum to ${row.sum.toFixed(5)}. Divide 1 by that sum to get ${percent(best.p)}.`);
 }
 
-function drawMath() {
-  const n = sentence.slots.length;
-  const k = sentence.masked.size;
-  const finished = !k && sentence.history.length;
-  const candidate = finished ? sentence.history.at(-1) : current()?.top[0];
-  el('mask-math').textContent = valid() ? k + ' / ' + n + ' = ' + percent(k / n) : 'Masked / total';
-  el('mask-note').textContent = !valid() ? 'Every word or blank is one position.' :
-    k ? 'Each mask hides one word. The model sees the blanks and the surrounding text.' :
-    finished ? 'All blanks are filled. The model’s guesses can differ from your original text.' :
-    'Move the slider to hide one more word at each step. Punctuation stays visible.';
-  el('score-math').textContent = candidate ? 'P(' + candidate.word + (candidate.probability < .0005 ? ') < 0.1%' : ') ≈ ' + percent(candidate.probability)) : 'P(word | context)';
-  el('score-note').textContent = candidate ?
-    'BERT gave “' + candidate.word + '” a score of ' + candidate.logit.toFixed(2) + '. Softmax turns all 21,745 word scores into probabilities.' :
-    'BERT scores possible words using the visible context on both sides of each blank.';
-  el('fill-math').textContent = candidate ? '[MASK] → ' + candidate.word : '[MASK] → word';
-  el('fill-note').textContent = finished ? 'Each prediction became context for the next guess. Restore the masks to try a different order.' :
-    'Fill one mask with the top guess. The new word changes the context for every remaining blank.';
-  el('calculation').textContent = candidate ?
-    'For “' + candidate.word + '”, exp(' + candidate.logit.toFixed(3) + ') ≈ ' + Math.exp(candidate.logit).toPrecision(5) +
-    '. Divide by the sum for all words (' + (Math.exp(candidate.logit) / candidate.probability).toPrecision(5) +
-    ') to get ' + percent(candidate.probability) + '.' :
-    'Select a mask to see a worked example using the model’s own scores.';
+function math(frame, row) {
+  const left = run.size - step * 2;
+  const ratio = left / run.size;
+  write('mask-math', `${left} / ${run.size} ${Number.isInteger(ratio * 1000) ? '=' : '≈'} ${percent(ratio)}`);
+  write('mask-note', frame?.ended ? 'The answer ended early. The remaining positions stay unused.' :
+    !step ? 'All answer positions start masked. The prompt stays visible.' :
+    `Step ${step} filled two of the ${left + 2} remaining masks. The prompt stays visible.`);
+  $('scores').hidden = !row;
+  if (!row) {
+    write('score-math', 'pᵢ = exp(zᵢ − m) / Z');
+    write('score-note', 'The model will turn raw scores into probabilities for each position.');
+    write('choose-math', '2 tokens / step');
+    write('choose-note', 'The sampler prefers two high-confidence positions with a gap between them.');
+    write('calculation', 'Advance one step to inspect the numbers.');
+    return;
+  }
+  const winner = row.top[0];
+  write('score-math', `1 / ${row.sum.toFixed(4)} ≈ ${percent(winner.p)}`);
+  write('score-note', `At position ${selected + 1}, “${tokenName(winner.token)}” has the top score of ${winner.z.toFixed(3)}. Softmax converts it to a probability.`);
+  write('choose-math', frame.accepted.map(i => `#${position(i)} · ${percent(rowAt(frame, i).top[0].p)}`).join('   '));
+  const [a, b] = frame.accepted;
+  write('choose-note', `Of ${frame.rows.length} open positions in block ${frame.block + 1}, keep the most confident pick and ${Math.abs(a - b) === 1 ? 'the only other open position.' : 'the best pick at least two positions away.'}`);
 }
 
-function draw() {
-  drawPassage();
-  drawButtons();
-  drawScores();
-  drawMath();
+function paint() {
+  controls();
+  const frame = run.frames[step - 1];
+  const row = frame && rowAt(frame, selected);
+  response(frame);
+  if (!row) emptyPanel();
+  else predictions(frame, row);
+  math(frame, row);
 }
 
-input.addEventListener('input', () => load(input.value));
-window.addEventListener('resize', fitInput);
-document.fonts.ready.then(fitInput);
-el('append').addEventListener('click', () => {
-  input.value = input.value.trimEnd().replace(/([.!?]*)$/, ' ___$1');
-  load(input.value);
-});
-el('example').addEventListener('click', () => showSample((sample + 1) % samples.length));
-el('add').addEventListener('click', addNoise);
-el('predict').addEventListener('click', predict);
-el('one').addEventListener('click', () => { stop(); fill(); });
-el('reset').addEventListener('click', () => load(input.value));
-el('repeat').addEventListener('click', () => { stop(); sentence.restore(); refresh(); });
-el('retry').addEventListener('click', () => { refresh(); startModel(); });
-slider.addEventListener('input', () => { stop(); changeNoise(Number(slider.value)); });
-passage.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  const index = Number(button.dataset.index);
-  if (sentence.masked.has(index)) return choose(index);
-  stop();
-  sentence.hide(index);
-  refresh(index);
-});
-for (const [id, direction] of [['prev', -1], ['next', 1]]) {
-  el(id).addEventListener('click', () => {
-    const offset = rows.indexOf(current());
-    choose(rows[(offset + direction + rows.length) % rows.length].index);
-  });
+function move(by) {
+  pause();
+  const rows = run.frames[step - 1].rows;
+  const index = rows.findIndex(r => r.slot === selected);
+  show(step, rows[(index + rows.length + by) % rows.length].slot);
 }
-el('guide-open').addEventListener('click', () => {
-  stop();
-  draw();
-  el('guide').showModal();
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { stop(); draw(); }
-});
 
-showSample(0);
-startModel();
+$('guide-open').onclick = () => { if (playing) pause(); $('guide').showModal(); };
+$('composer').onsubmit = generate;
+prompt.oninput = edit;
+length.onchange = edit;
+prompt.onkeydown = e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    if (!live()) $('composer').requestSubmit();
+  }
+};
+$('play').onclick = () => playing ? pause() : play();
+$('example').onclick = () => {
+  if (run.mode !== 'example') return seeExample();
+  prompt.value = '';
+  edit();
+  prompt.focus();
+};
+$('back').onclick = () => { pause(); show(step - 1); };
+$('forward').onclick = () => { pause(); advance(); };
+range.oninput = () => {
+  const target = Math.min(run.frames.length, Number(range.value));
+  pause();
+  show(target);
+};
+$('next').onclick = () => move(1);
+$('prev').onclick = () => move(-1);
+window.addEventListener('resize', resize);
+seeExample(true);
