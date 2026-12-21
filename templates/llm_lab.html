@@ -1,0 +1,122 @@
+{% extends "portfolio_base.html" %}
+{% block title %}Inside a Language Model{% endblock %}
+{% block body_class %}transformer-page{% endblock %}
+{% block scripts %}
+  <meta name="description" content="Change one word and watch a miniature Transformer predict the next token. Explore embeddings, attention, sampling and training with live calculations.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='transformer-lab.css') }}">
+  <script type="module" src="{{ url_for('static', filename='transformer-lab.mjs') }}"></script>
+{% endblock %}
+{% block content %}
+<main class="wrap simulator" id="main" tabindex="-1">
+  <header class="lab-heading">
+    <div>
+      <h1>Inside a language model</h1>
+      <p>Change one word. Follow the math from the first token to the prediction.</p>
+    </div>
+    <div class="heading-actions">
+      <a class="guide-link" href="#concepts">Concept guide ↓</a>
+      <button id="about" aria-haspopup="dialog" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+        About the model
+      </button>
+    </div>
+  </header>
+  <dialog id="about-model" aria-labelledby="about-title">
+    <form method="dialog"><button aria-label="Close" class="icon-button">×</button></form>
+    <h2 id="about-title">A Transformer you can inspect</h2>
+    <p>This teaching model uses one decoder block, two attention heads, four features per token and a vocabulary of nine tokens. Its 184 weights were chosen by hand to make the effect of one word easy to follow.</p>
+    <p>Compare “The team will” with “The fans will.” The prompt always ends with the same word. Watch how the noun changes the information reaching it.</p>
+    <p>The percentages describe possible text continuations. They say nothing about the outcome of a game. The training example adjusts only the output weights, and every experiment starts from the original model.</p>
+    <p>Everything runs in your browser. The model uses full precision internally and rounds values for display.</p>
+    <a class="cross-link" href="{{ url_for('diffusion_lab') }}">Compare two larger models in Text Diffusion Lab ↗</a>
+  </dialog>
+  <noscript>Enable JavaScript to run the model and interact with its calculations.</noscript>
+  <div class="prompt-strip">
+    <div class="phrase">
+      <span class="micro">Prompt</span>
+      <span>The</span>
+      <div role="group" class="switch" aria-label="Choose the noun">
+        <button data-noun="team" aria-pressed="true">team</button>
+        <button data-noun="fans" aria-pressed="false">fans</button>
+      </div>
+      <span>will</span><span class="blank" aria-label="Blank"></span>
+    </div>
+    <svg class="bridge" viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6H99M96 2l3 4-3 4"/></svg>
+    <button id="prediction" title="Inspect the next-token probabilities">
+      <span class="micro">Top prediction</span><strong id="winner"></strong><span id="confidence"></span>
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9m6 7V3m6 13v-5"/></svg>
+    </button>
+  </div>
+  <div class="walkthrough">
+  <nav id="path" aria-label="Model stages"></nav>
+  <section class="lab-stage" aria-label="Interactive walkthrough">
+    <div class="visual-side">
+      <div class="studio">
+        <div class="scene-head">
+          <h2 id="scene-name"></h2>
+          <div id="picker"></div>
+        </div>
+        <div id="art"></div>
+        <div id="extras"></div>
+        <div id="caption"></div>
+      </div>
+      <div class="player" role="group" aria-label="Calculation playback">
+        <button id="rewind" class="icon-button" title="Restart calculation" aria-label="Restart calculation"></button>
+        <button id="minus" class="icon-button" title="One frame back" aria-label="One frame back"></button>
+        <button id="play" class="icon-button"></button>
+        <button id="plus" class="icon-button" title="One frame forward" aria-label="One frame forward"></button>
+        <input id="scrub" type="range" min="0" step="1" aria-label="Calculation frame">
+        <output id="frame" for="scrub"></output>
+      </div>
+    </div>
+    <div class="explanation">
+      <div class="micro" id="counter"></div>
+      <h2 id="question"></h2>
+      <div id="layers" role="group" aria-label="Explanation level">
+        <button data-level="intuition" aria-pressed="true">Intuition</button>
+        <button data-level="math" aria-pressed="false">Math</button>
+        <button data-level="calculation" aria-pressed="false">Calculation</button>
+      </div>
+      <div id="lesson"></div>
+      <p id="handoff"></p>
+    </div>
+  </section>
+  <div class="step-controls">
+    <button id="prev">Previous</button>
+    <button id="reset">Reset model</button>
+    <button id="next"></button>
+  </div>
+  <div class="sr" id="status" role="status" aria-atomic="true"></div>
+  </div>
+  <section id="concepts" aria-labelledby="concept-title">
+    <div class="guide-head">
+      <div>
+        <h2 id="concept-title">Concept guide</h2>
+        <p>Explore <span id="topic-count"></span> topics with separate examples. These controls leave the model above unchanged.</p>
+      </div>
+      <label class="guide-search">
+        <span class="sr">Search all concepts</span>
+        <input id="guide-search" type="search" placeholder="Search topics, e.g. LoRA" autocomplete="off">
+      </label>
+    </div>
+    <div class="guide-grid">
+      <div>
+        <nav id="guide-nav" aria-label="Concept groups"></nav>
+        <select id="guide-select" aria-label="Concept group"></select>
+      </div>
+      <div id="guide-panel">
+        <div class="guide-title">
+          <h3 id="group-title"></h3>
+          <button class="guide-link" id="to-step"></button>
+          <a class="guide-link" id="to-diffusion" href="{{ url_for('diffusion_lab') }}" hidden>Text Diffusion Lab ↗</a>
+        </div>
+        <p id="group-intro"></p>
+        <div id="guide-demo"></div>
+        <div id="guide-topics"></div>
+      </div>
+    </div>
+    <div class="sr" role="status" id="guide-status"></div>
+    <p class="credit">Topics follow Afshine Amidi and Shervine Amidi’s <a href="https://cme295.stanford.edu/">Stanford CME 295 course on Transformers and large language models</a>. Examples use illustrative numbers.</p>
+  </section>
+</main>
+{% endblock %}
