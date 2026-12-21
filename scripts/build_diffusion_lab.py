@@ -21,6 +21,8 @@ def url_for(endpoint, *, filename=None, _anchor=None, v=None):
     # The portfolio navigation still points home when this file lives on another host.
     if endpoint == "diffusion_generate":
         return PORTFOLIO + "/diffusion-lab/generate"
+    if endpoint == "diffusion_warmup":
+        return PORTFOLIO + "/diffusion-lab/warmup"
     if endpoint == "static":
         if filename == "portfolio-assets/headshot.webp":
             return data_url(filename, "image/webp")
@@ -38,8 +40,8 @@ def replace_once(source, original, replacement):
 def inline_module():
     # Inline the real recorded trace so replay works without a network.
     main = (STATIC / "diffusion-lab.mjs").read_text(encoding="utf-8")
-    for module in ("diffusion-example.mjs", "diffusion-timeline.mjs"):
-        main = replace_once(main, f"./{module}?v=6", data_url(module, "text/javascript"))
+    for module, version in (("diffusion-example.mjs", 8), ("diffusion-timeline.mjs", 6)):
+        main = replace_once(main, f"./{module}?v={version}", data_url(module, "text/javascript"))
     return main.replace("</", r"<\/")
 
 

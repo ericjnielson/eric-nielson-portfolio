@@ -55,6 +55,19 @@ test('tied timestamps retain both inspectable decisions', () => {
   assert.deepEqual(points[2], {left:1, right:1, ms:70});
 });
 
+test('the introduction shows six passes and both recorded answers reach their stop markers', () => {
+  const { frames, autoregressive, size } = example;
+  for (const side of [frames, autoregressive]) {
+    assert(side.length >= 6);
+    assert(side.at(-1).answer.trim());
+    assert.equal(side.at(-1).ended, true);
+  }
+  assert(autoregressive.length <= size);
+  const stop = autoregressive.at(-1);
+  assert.equal(stop.rows[0].top[0].id, 7); // LFM2 <|im_end|>
+  assert.equal(stop.text, autoregressive.at(-2).text);
+});
+
 test('recorded replay preserves measured time and both outputs across views', () => {
   const { frames, autoregressive } = example;
   for (const side of [frames, autoregressive]) {

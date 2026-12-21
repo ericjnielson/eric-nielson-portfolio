@@ -1,4 +1,4 @@
-"""Install the pinned LFM diffusion and SmolLM2 autoregressive checkpoints."""
+"""Install the pinned LFM2.5 diffusion and LFM2 autoregressive checkpoints."""
 
 import argparse
 import hashlib
@@ -9,11 +9,11 @@ from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 
-# The ONNX conversion retains Liquid AI's LFM Open License v1.0.
+# Both ONNX conversions retain Liquid AI's LFM Open License v1.0.
 HUB = "https://huggingface.co"
 UPSTREAM = f"{HUB}/LiquidAI/LFM2.5-Encoder-350M-Diffusion/resolve/5bb1c16fd5980ac2b4f7afcde762856aebd8ca0a"
 ONNX = f"{HUB}/kucukkanat/LFM2.5-Encoder-350M-Diffusion-ONNX/resolve/ef1849c795f2187d2c456d0741a3c00e619fd3f1"
-SMOLLM2 = f"{HUB}/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/a10cc1512eabd3dde888204e902eca88bddb4951"
+LFM2 = f"{HUB}/onnx-community/LFM2-700M-ONNX/resolve/bdfeecd9300145cc1696702b74234d73f683622f"
 FILES = {
     "LICENSE": (
         f"{UPSTREAM}/LICENSE",
@@ -27,18 +27,22 @@ FILES = {
         f"{ONNX}/onnx/model_quantized.onnx",
         423_745_989, "8199b2c691dcae3394649a606eac3d9dcdf4ec1b21e43df9529024b33490e892"
     ),
-    # The SmolLM2 repository declares Apache 2.0 in its model card.
-    "smollm2/LICENSE": (
-        "https://www.apache.org/licenses/LICENSE-2.0.txt",
-        11_358, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    "lfm2/LICENSE": (
+        f"{LFM2}/LICENSE",
+        10_556, "55a61add48383d18363d9c80355acc747a1b0fb2bdb527964ce0583bb54b689d"
     ),
-    "smollm2/tokenizer.json": (
-        f"{SMOLLM2}/tokenizer.json",
-        2_104_556, "9ca9acddb6525a194ec8ac7a87f24fbba7232a9a15ffa1af0c1224fcd888e47c"
+    "lfm2/tokenizer.json": (
+        f"{LFM2}/tokenizer.json",
+        3_296_940, "bec04fe03d27dbcb6276b46e7d2325433323a8132a2f0404ea6bbf98250a9211"
     ),
-    "smollm2/model_quantized.onnx": (
-        f"{SMOLLM2}/onnx/model_quantized.onnx",
-        364_564_671, "57987a3a24dc34ad2cb5e7e566840ccaece095e35a24ae4fc5b3086c7ddd6918"
+    # The Q4 graph uses the external weight file in this same directory.
+    "lfm2/model_q4.onnx": (
+        f"{LFM2}/onnx/model_q4.onnx",
+        183_625, "496549029747546240c69a5d11221ef3edce8c6d6f41051c42244ba47aedcefb"
+    ),
+    "lfm2/model_q4.onnx_data": (
+        f"{LFM2}/onnx/model_q4.onnx_data",
+        559_081_472, "c063f8b36e0aa87cf659cd8c15ac23178fc90a2390f708d556d1d12d59cd2715"
     ),
 }
 

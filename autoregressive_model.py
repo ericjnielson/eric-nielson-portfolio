@@ -1,4 +1,4 @@
-"""Greedy next-token decoding with the pinned SmolLM2-360M-Instruct graph."""
+"""Greedy next-token decoding with the pinned 4-bit LFM2-700M graph."""
 
 import os
 from functools import lru_cache
@@ -8,8 +8,11 @@ import numpy as np
 
 from diffusion_model import score
 
-VOCAB = 49_152
-EOS = 2
+# Only the first 64,400 output rows have corresponding tokenizer entries.
+VOCAB = 64_400
+BOS = 1
+EOS = 7
+SYSTEM = "You are a helpful assistant. Reply directly in one brief sentence."
 
 
 @lru_cache(maxsize=1)
@@ -17,16 +20,18 @@ def load_model():
     import onnxruntime as ort
     from tokenizers import Tokenizer
 
-    root = Path(os.environ.get("DIFFUSION_MODEL_DIR", "/opt/diffusion-model")) / "smollm2"
+    root = Path(os.environ.get("DIFFUSION_MODEL_DIR", "/opt/diffusion-model")) / "lfm2"
     tokenizer = Tokenizer.from_file(str(root / "tokenizer.json"))
-    if tokenizer.get_vocab_size() != VOCAB or tokenizer.token_to_id("<|im_end|>") != EOS:
-        raise ValueError("Unexpected SmolLM2 tokenizer")
+    if (tokenizer.get_vocab_size() != VOCAB or tokenizer.token_to_id("<|startoftext|>") != BOS
+            or tokenizer.token_to_id("<|im_start|>") != 6 or tokenizer.token_to_id("<|im_end|>") != EOS):
+        raise ValueError("Unexpected LFM2-700M tokenizer")
     opts = ort.SessionOptions()
-    opts.intra_op_num_threads = 1
+    opts.intra_op_num_threads = 4
     opts.inter_op_num_threads = 1
     opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    opts.add_session_config_entry("session.inter_op.allow_spinning", "0")
     session = ort.InferenceSession(
-        str(root / "model_quantized.onnx"), sess_options=opts,
+        str(root / "model_q4.onnx"), sess_options=opts,
         providers=["CPUExecutionProvider"],
     )
     return tokenizer, session
@@ -35,9 +40,12 @@ def load_model():
 def generate(prompt, size):
     """Expose one greedy choice per pass, including the final stop token."""
     tokenizer, session = load_model()
-    # Keep the same user instruction on both sides, with SmolLM2's chat delimiters.
-    chat = f"<|im_start|>user\n{prompt.strip()}<|im_end|>\n<|im_start|>assistant\n"
-    prefix = tokenizer.encode(chat, add_special_tokens=False).ids
+    # Follow the LFM2 chat template. Count the system instruction, delimiters
+    # and beginning-of-text token in the context displayed by the lab.
+    chat = (f"<|im_start|>system\n{SYSTEM}<|im_end|>\n"
+            f"<|im_start|>user\n{prompt.strip()}<|im_end|>\n"
+            "<|im_start|>assistant\n")
+    prefix = [BOS] + tokenizer.encode(chat, add_special_tokens=False).ids
     if len(prefix) > 160:
         yield {"type": "error", "code": "prompt_too_long"}
         return
@@ -46,13 +54,17 @@ def generate(prompt, size):
     def decode(token_id):
         return tokenizer.decode([token_id], skip_special_tokens=False)
 
-    # Each request starts with zero cached positions. Only the ONNX session
-    # and tokenizer are shared across requests.
-    cache = {
-        node.name: np.empty((1, node.shape[1], 0, node.shape[3]), dtype=np.float32)
-        for node in session.get_inputs() if node.name.startswith("past_key_values.")
-    }
-    outputs = ["logits"] + [name.replace("past_key_values.", "present.") for name in cache]
+    # LFM2 interleaves fixed-width convolution history with growing attention
+    # caches. Both belong to this request, even on a preloaded session.
+    cache = {}
+    outputs = ["logits"]
+    for node in session.get_inputs():
+        if node.name.startswith("past_conv."):
+            cache[node.name] = np.zeros((1, *node.shape[1:]), dtype=np.float32)
+            outputs.append(node.name.replace("past_conv.", "present_conv."))
+        elif node.name.startswith("past_key_values."):
+            cache[node.name] = np.empty((1, node.shape[1], 0, node.shape[3]), dtype=np.float32)
+            outputs.append(node.name.replace("past_key_values.", "present."))
     answer = []
     ids = np.array([prefix], dtype=np.int64)
     consumed = 0
@@ -61,7 +73,7 @@ def generate(prompt, size):
         logits, *present = session.run(outputs, {
             "input_ids": ids,
             "attention_mask": np.ones((1, end), dtype=np.int64),
-            "position_ids": np.arange(consumed, end, dtype=np.int64)[None, :],
+            "num_logits_to_keep": np.array(1, dtype=np.int64),
             **cache,
         })
         cache = dict(zip(cache, present, strict=True))

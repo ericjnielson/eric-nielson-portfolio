@@ -1,4 +1,4 @@
-"""Check causal decoding, KV reuse and probability math without model assets."""
+"""Check LFM2 decoding, cache reuse and probability math without model assets."""
 
 import json
 import math
@@ -15,38 +15,54 @@ from autoregressive_model import EOS, VOCAB, generate
 class AutoregressiveModelTest(unittest.TestCase):
     def setUp(self):
         self.tokenizer = Mock()
-        self.tokenizer.encode.return_value.ids = [1, 90, 91]
-        pieces = {16: "Hi", 101: " there", EOS: "<|im_end|>"}
+        self.tokenizer.encode.return_value.ids = [90, 91]
+        pieces = {100: "Hi", 101: " there", EOS: "<|im_end|>"}
 
         def decode(ids, skip_special_tokens):
             return "".join(pieces.get(i, "?") for i in ids if i != EOS or not skip_special_tokens)
 
         self.tokenizer.decode.side_effect = decode
         session = Mock()
-        self.keys = ["past_key_values.0.key", "past_key_values.0.value"]
+        self.keys = ["past_key_values.2.key", "past_key_values.2.value"]
         session.get_inputs.return_value = [
-            SimpleNamespace(name=k, shape=[1, 5, "past", 64]) for k in self.keys
+            SimpleNamespace(name="input_ids"),
+            SimpleNamespace(name="num_logits_to_keep"),
+            SimpleNamespace(name="past_conv.0", shape=["batch", 1536, 3]),
+            *(SimpleNamespace(name=k, shape=["batch", 8, "past", 64]) for k in self.keys),
+            SimpleNamespace(name="past_conv.3", shape=["batch", 1536, 3]),
         ]
         self.inputs = []
-        self.tokens = [16, 101, EOS]
+        self.tokens = [100, 101, EOS]
         session.run.side_effect = self.forward
         loader = patch("autoregressive_model.load_model", return_value=(self.tokenizer, session))
         loader.start()
         self.addCleanup(loader.stop)
 
     def forward(self, outputs, inputs):
-        self.assertEqual(outputs, ["logits", "present.0.key", "present.0.value"])
+        self.assertEqual(outputs, [
+            "logits", "present_conv.0", "present.2.key", "present.2.value", "present_conv.3",
+        ])
+        self.assertEqual(set(inputs), {
+            "input_ids", "attention_mask", "num_logits_to_keep", "past_conv.0", "past_conv.3", *self.keys,
+        })
+        self.assertEqual(inputs["num_logits_to_keep"].shape, ())
+        self.assertEqual(inputs["num_logits_to_keep"].dtype, np.int64)
+        self.assertEqual(inputs["num_logits_to_keep"], 1)
         self.inputs.append(inputs)
-        width = inputs["input_ids"].shape[1]
         end = inputs["attention_mask"].shape[1]
-        logits = np.full((1, width, VOCAB), 10_000, dtype=np.float32)
-        logits[0, :-1, EOS] += 20  # Only the final row should affect the choice.
+        logits = np.full((1, 1, 65_536), 10_000, dtype=np.float32)
+        logits[0, -1, 64_400:] += 20  # Padded rows must never win or affect normalization.
         logits[0, -1, self.tokens.pop(0)] += 10
-        return [logits, np.ones((1, 5, end, 64), np.float32), np.full((1, 5, end, 64), 2, np.float32)]
+        return [
+            logits, inputs["past_conv.0"] + 1,
+            np.ones((1, 8, end, 64), np.float32), np.full((1, 8, end, 64), 2, np.float32),
+            inputs["past_conv.3"] + 3,
+        ]
 
     def test_only_prompt_then_previous_choice_with_growing_cache(self):
         ready, first, second, final = generate("  Hello  ", 32)
         self.tokenizer.encode.assert_called_once_with(
+            "<|im_start|>system\nYou are a helpful assistant. Reply directly in one brief sentence.<|im_end|>\n"
             "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n", add_special_tokens=False,
         )
         self.assertEqual(ready, {"type": "ready", "offset": 3})
@@ -58,23 +74,27 @@ class AutoregressiveModelTest(unittest.TestCase):
         self.assertTrue(frames[2]["ended"])
         self.assertEqual(frames[2]["rows"][0]["top"][0]["token"], "<|im_end|>")
 
-        for index, expected in enumerate(([1, 90, 91], [16], [101])):
+        for index, expected in enumerate(([1, 90, 91], [100], [101])):
             inputs = self.inputs[index]
             np.testing.assert_array_equal(inputs["input_ids"], [expected])
             np.testing.assert_array_equal(inputs["attention_mask"], np.ones((1, 3 + index)))
             start = 0 if not index else 2 + index
-            np.testing.assert_array_equal(inputs["position_ids"], [list(range(start, 3 + index))])
+            for conv, step in (("past_conv.0", 1), ("past_conv.3", 3)):
+                self.assertEqual(inputs[conv].shape, (1, 1536, 3))
+                self.assertEqual(inputs[conv].dtype, np.float32)
+                self.assertTrue((inputs[conv] == index * step).all())
             for value, key in enumerate(self.keys, 1):
-                self.assertEqual(inputs[key].shape, (1, 5, start, 64))
+                self.assertEqual(inputs[key].shape, (1, 8, start, 64))
                 self.assertEqual(inputs[key].dtype, np.float32)
                 self.assertTrue((inputs[key] == value).all())
 
-    def test_full_vocabulary_includes_id_16_and_end_marker(self):
+    def test_probability_uses_all_tokenizer_entries_and_excludes_padded_logits(self):
+        self.tokens = [64_399]
         _, event = generate("Hello", 1)
         row, = event["frame"]["rows"]
         self.assertEqual(row["slot"], 0)
-        self.assertEqual([t["id"] for t in row["top"]], [16, 0, 1, EOS, 3])
-        expected = 1 + (49_152 - 1) * math.exp(-10)
+        self.assertEqual([t["id"] for t in row["top"]], [64_399, 0, 1, 2, 3])
+        expected = 1 + (64_400 - 1) * math.exp(-10)
         self.assertAlmostEqual(row["sum"], expected)
         self.assertAlmostEqual(row["top"][0]["p"], 1 / expected)
         self.assertAlmostEqual(row["top"][3]["p"], math.exp(-10) / expected)
@@ -89,9 +109,17 @@ class AutoregressiveModelTest(unittest.TestCase):
         self.assertTrue(stop["frame"]["ended"])
         for key in self.keys:
             self.assertEqual(self.inputs[-1][key].shape[2], 0)
+        for key in ("past_conv.0", "past_conv.3"):
+            self.assertFalse(self.inputs[-1][key].any())
+
+    def test_prefix_at_limit_includes_bos(self):
+        self.tokenizer.encode.return_value.ids = [90] * 159
+        ready, _ = generate("hello", 1)
+        self.assertEqual(ready, {"type": "ready", "offset": 160})
+        self.assertEqual(self.inputs[0]["input_ids"].shape, (1, 160))
 
     def test_oversized_prefix_returns_error_before_prefill(self):
-        self.tokenizer.encode.return_value.ids = [0] * 161
+        self.tokenizer.encode.return_value.ids = [90] * 160
         self.assertEqual(list(generate("hello", 16)), [{"type": "error", "code": "prompt_too_long"}])
         self.assertFalse(self.inputs)
 
