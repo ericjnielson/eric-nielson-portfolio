@@ -162,6 +162,10 @@ class PortfolioApp:
         def rl():
             return self.rl()
 
+        @self.app.route('/llm-lab')
+        def llm_lab():
+            return render_template('llm_lab.html')
+
         @self.app.route('/diffusion-lab')
         def diffusion_lab():
             return render_template('diffusion_lab.html')
