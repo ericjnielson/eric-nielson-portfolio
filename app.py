@@ -162,6 +162,10 @@ class PortfolioApp:
         def rl():
             return self.rl()
 
+        @self.app.route('/app-ads.txt')
+        def app_ads_txt():
+            return self.app.send_static_file('app-ads.txt')
+
         @self.app.route('/llm-lab')
         def llm_lab():
             return render_template('llm_lab.html')

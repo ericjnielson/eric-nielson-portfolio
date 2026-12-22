@@ -278,6 +278,10 @@ def aperture():
 def rl():
     return render_template('reinforcement_learning.html')
 
+@app.route('/app-ads.txt')
+def app_ads_txt():
+    return app.send_static_file('app-ads.txt')
+
 @app.route('/llm-lab')
 def llm_lab():
     return render_template('llm_lab.html')
