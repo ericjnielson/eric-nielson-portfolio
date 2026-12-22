@@ -1,0 +1,38 @@
+:root{color-scheme:dark;--lime:#d6ff48;--blue:#82eafa;--line:#29435d;--paper:#f3faff}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse 48rem 25rem at 55% 0,#123360 0,transparent 100%),#08192d;color:#d3e3f5;font:normal clamp(1rem,1.4vw,1.12rem)/1.64 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.top,main,footer{width:min(100% - 2.4rem,47rem);margin:auto}
+.top,footer,nav,.brand{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.top{padding:1.35rem 0;border-bottom:1px solid var(--line);gap:.7rem}
+nav{gap:clamp(.8rem,3vw,1.6rem)}
+a{color:var(--blue);text-underline-offset:4px;overflow-wrap:anywhere}
+a:hover{color:var(--lime)}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--lime);outline-offset:5px}
+nav a{font-size:.95rem;font-weight:600;text-decoration:none;padding:.6rem .15rem;color:#cdf0ff}
+nav a[aria-current]{color:var(--lime);border-bottom:2px solid}
+.brand{flex-shrink:0;gap:.4rem;font:italic 950 1.05rem/.92 "Avenir Next","Arial Black",system-ui,sans-serif;color:var(--paper);text-transform:uppercase;text-decoration:none;letter-spacing:-.055em}
+.brand svg{width:2.25rem}
+.brand em{display:block;color:var(--lime)}
+h1,h2,h3,strong,summary{color:var(--paper)}
+h1{font-size:clamp(2.5rem,8vw,4.2rem);letter-spacing:-.058em;margin:2.6rem 0 .6rem;line-height:1.07}
+h2{letter-spacing:-.033em;font-size:clamp(1.4rem,4vw,1.75rem);line-height:1.19;margin:2.4rem 0 .6rem;scroll-margin-top:1rem}
+h3,summary{font-size:1.12rem;line-height:1.35}
+h3{margin:1.6rem 0 .25rem}
+p{margin:.55rem 0 1.1rem}
+li{margin:.5rem 0}
+li::marker,summary::marker{color:var(--lime)}
+.lead{font-size:1.16em;line-height:1.5;color:#e1edff}
+.byline,footer{font-size:.92rem;color:#aec6dc}
+.byline{margin:.65rem 0 1.85rem}
+.contact{margin:1.8rem 0;background:#102d48;border-left:3px solid var(--lime);padding:1.05rem 1.25rem;border-radius:0 .75rem .75rem 0}
+.contact p{margin:.25rem 0}
+.contact a{font-weight:700}
+.jump{display:flex;flex-wrap:wrap;column-gap:1.3rem;row-gap:.15rem;font-size:.94rem;font-weight:600}
+.jump a{padding:.6rem 0}
+details{border-top:1px solid var(--line)}
+details:last-of-type{border-bottom:1px solid var(--line)}
+summary{padding:1.1rem 0;cursor:pointer;font-weight:660}
+details p{margin:0 0 1.2rem}
+footer{border-top:1px solid var(--line);margin-top:3.2rem;padding:1.4rem 0 2.4rem}
+@media(max-width:380px){.brand{font-size:.95rem}.brand svg{width:1.85rem}nav a{font-size:.87rem}.top,main,footer{width:calc(100% - 2rem)}}
+@media print{body{background:white;color:black}strong,h1,h2,h3,a,.brand,summary,.byline,.brand em{color:black}nav,footer,.jump{display:none}.lead{color:black}.contact{background:none}h2{break-after:avoid}}

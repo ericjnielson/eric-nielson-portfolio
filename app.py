@@ -166,6 +166,14 @@ class PortfolioApp:
         def app_ads_txt():
             return self.app.send_static_file('app-ads.txt')
 
+        @self.app.route('/phantom-bounce/support', strict_slashes=False)
+        def phantom_support():
+            return render_template('phantom_support.html')
+
+        @self.app.route('/phantom-bounce/privacy', strict_slashes=False)
+        def phantom_privacy():
+            return render_template('phantom_privacy.html')
+
         @self.app.route('/llm-lab')
         def llm_lab():
             return render_template('llm_lab.html')

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#08192d">
+<meta name="description" content="{% if request.path.rstrip('/').endswith('/support') %}Get help with Phantom Bounce on iPhone. Learn how to play, sync or delete an account, recover a save, or report a player or ad.{% else %}Learn how Phantom Bounce checks age, stores game progress and handles rankings, ads, data requests and account deletion.{% endif %}">
+<meta name="referrer" content="no-referrer">
+<title>{% block title %}{% endblock %} · Phantom Bounce</title>
+<link rel="stylesheet" href="/static/phantom-pages.css">
+</head>
+<body>
+<header>
+  <div class="top">
+    <a class="brand" href="/phantom-bounce/support" aria-label="Phantom Bounce support">
+      <svg viewBox="0 0 42 34" aria-hidden="true"><g fill="none" stroke="#d6ff48" stroke-linecap="round" stroke-width="3.5"><path d="M2 17L16 5M6 24L17 15M11 30L17 25"/></g><g transform="rotate(-25 29 17)"><circle cx="29" cy="17" r="12" fill="#d6ff48"/><path d="M23 7Q30 17 23 27M35 7Q28 17 35 27" fill="none" stroke="#10212f" stroke-width="2.3"/></g></svg>
+      <span>Phantom <em>Bounce</em></span>
+    </a>
+    <nav aria-label="Player information">
+      <a href="/phantom-bounce/support" {% if request.path.rstrip('/').endswith('/support') %}aria-current="page"{% endif %}>Support</a>
+      <a href="/phantom-bounce/privacy" {% if request.path.rstrip('/').endswith('/privacy') %}aria-current="page"{% endif %}>Privacy</a>
+    </nav>
+  </div>
+</header>
+<main id="top" tabindex="-1">
+  {% block article %}{% endblock %}
+</main>
+<footer>
+  <span>© 2026 Eric Nielson</span>
+  <a href="#top">Back to top ↑</a>
+</footer>
+</body>
+</html>
