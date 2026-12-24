@@ -167,10 +167,12 @@ class PortfolioApp:
             return self.app.send_static_file('app-ads.txt')
 
         @self.app.route('/phantom-bounce/support', strict_slashes=False)
+        @self.app.route('/paddini/support', strict_slashes=False)
         def phantom_support():
             return render_template('phantom_support.html')
 
         @self.app.route('/phantom-bounce/privacy', strict_slashes=False)
+        @self.app.route('/paddini/privacy', strict_slashes=False)
         def phantom_privacy():
             return render_template('phantom_privacy.html')
 
