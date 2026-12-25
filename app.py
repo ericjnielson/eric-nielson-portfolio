@@ -173,6 +173,7 @@ class PortfolioApp:
 
         @self.app.route('/phantom-bounce/privacy', strict_slashes=False)
         @self.app.route('/paddini/privacy', strict_slashes=False)
+        @self.app.route('/lob-and-seek/privacy', strict_slashes=False)
         def phantom_privacy():
             return render_template('phantom_privacy.html')
 

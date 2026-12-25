@@ -289,6 +289,7 @@ def phantom_support():
 
 @app.route('/phantom-bounce/privacy', strict_slashes=False)
 @app.route('/paddini/privacy', strict_slashes=False)
+@app.route('/lob-and-seek/privacy', strict_slashes=False)
 def phantom_privacy():
     return render_template('phantom_privacy.html')
 
